@@ -1,0 +1,35 @@
+<app-auth-shell>
+  <span class="status-badge status-badge--suspended">Account Suspended</span>
+  <h1 class="auth-title">Your account is suspended</h1>
+  <p class="auth-subtitle">
+    Access to Lumora has been suspended for this account. Please contact your institution administrator to resolve your account status.
+  </p>
+
+  @if (profile(); as currentProfile) {
+    <div class="info-box">
+      <div class="info-row">
+        <span class="info-label">Account email</span>
+        <span class="info-value">{{ currentProfile.email }}</span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">Account status</span>
+        <span class="info-value">{{ currentProfile.status }}</span>
+      </div>
+    </div>
+  }
+
+  @if (errorMessage(); as error) {
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  }
+
+  <div class="action-stack">
+    <button
+      type="button"
+      class="btn btn-primary btn-full"
+      (click)="onSignOut()"
+      [disabled]="isSigningOut()"
+    >
+      Sign out
+    </button>
+  </div>
+</app-auth-shell>
