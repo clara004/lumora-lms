@@ -1,0 +1,45 @@
+.welcome-content {
+  padding: 12px 0;
+}
+
+h1 {
+  margin: 16px 0;
+  color: var(--color-primary);
+  font-size: clamp(32px, 5vw, 44px);
+  line-height: 1.2;
+  letter-spacing: -1.6px;
+}
+
+.welcome-description {
+  max-width: 480px;
+  color: var(--color-text-secondary);
+  font-size: 15px;
+  line-height: 1.75;
+  margin: 0 0 26px;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 14px;
+  background: var(--color-success-bg);
+  border-radius: 8px;
+  color: var(--color-success);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--color-success);
+  border-radius: 50%;
+}

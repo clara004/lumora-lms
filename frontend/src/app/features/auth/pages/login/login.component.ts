@@ -1,0 +1,86 @@
+import { Component, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+
+import { AuthFlowService } from '../../../../core/services/auth-flow.service';
+import { AuthService } from '../../../../core/services/auth.service';
+import { AuthShellComponent } from '../../../../shared/components/auth-shell/auth-shell.component';
+
+@Component({
+  selector: 'app-login',
+  standalone: true,
+  imports: [ReactiveFormsModule, RouterLink, AuthShellComponent],
+  templateUrl: './login.component.html',
+  styleUrl: './login.component.scss',
+})
+export class LoginComponent {
+  private readonly fb = inject(FormBuilder);
+  private readonly authService = inject(AuthService);
+  private readonly authFlow = inject(AuthFlowService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+
+  readonly showPassword = signal(false);
+  readonly isSubmitting = signal(false);
+  readonly errorMessage = signal<string | null>(null);
+
+  readonly form = this.fb.nonNullable.group({
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', [Validators.required]],
+  });
+
+  togglePasswordVisibility(): void {
+    this.showPassword.update((current) => !current);
+  }
+
+  hasFieldError(controlName: 'email' | 'password'): boolean {
+    const control = this.form.controls[controlName];
+    return control.invalid && (control.dirty || control.touched);
+  }
+
+  async onSubmit(): Promise<void> {
+    if (this.form.invalid || this.isSubmitting()) {
+      this.form.markAllAsTouched();
+      return;
+    }
+
+    this.errorMessage.set(null);
+    this.isSubmitting.set(true);
+
+    const { email, password } = this.form.getRawValue();
+    const preferredRedirect = this.route.snapshot.queryParamMap.get('redirect');
+
+    try {
+      await this.authService.signInWithEmail(email, password);
+
+      const resolution = await this.authFlow.resolveCurrentAccountState({
+        reloadUser: true,
+        preferredRedirect,
+      });
+
+      switch (resolution.kind) {
+        case 'unauthenticated':
+          this.errorMessage.set('Authentication did not complete. Please try again.');
+          break;
+        case 'unverified':
+          await this.router.navigate(['/verify-email']);
+          break;
+        case 'missing-profile':
+          await this.router.navigate(['/account-recovery']);
+          break;
+        case 'profile-error':
+          await this.router.navigate(['/account-recovery'], {
+            queryParams: { reason: 'profile-error' },
+          });
+          break;
+        case 'profile-ready':
+          await this.router.navigateByUrl(resolution.targetRoute);
+          break;
+      }
+    } catch (error) {
+      this.errorMessage.set(this.authService.mapAuthError(error));
+    } finally {
+      this.isSubmitting.set(false);
+    }
+  }
+}

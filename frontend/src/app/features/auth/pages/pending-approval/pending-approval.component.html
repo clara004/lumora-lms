@@ -1,0 +1,61 @@
+<app-auth-shell>
+  <span class="status-badge status-badge--pending">Pending Administrator Approval</span>
+  <h1 class="auth-title">Your account is under review</h1>
+  <p class="auth-subtitle">
+    Your email address is verified and your student registration has been submitted. An administrator must approve your account before you can access courses.
+  </p>
+
+  @if (profile(); as currentProfile) {
+    <div class="info-box">
+      <div class="info-row">
+        <span class="info-label">Name</span>
+        <span class="info-value">{{ currentProfile.displayName }}</span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">Email</span>
+        <span class="info-value">{{ currentProfile.email }}</span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">Role</span>
+        <span class="info-value">{{ currentProfile.role }}</span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">Account status</span>
+        <span class="info-value">{{ currentProfile.status }}</span>
+      </div>
+    </div>
+  }
+
+  @if (statusMessage(); as message) {
+    <div class="alert alert-info" role="status">{{ message }}</div>
+  }
+
+  @if (errorMessage(); as error) {
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  }
+
+  <div class="action-stack">
+    <button
+      type="button"
+      class="btn btn-primary btn-full"
+      (click)="onCheckStatus()"
+      [disabled]="isRefreshing()"
+    >
+      @if (isRefreshing()) {
+        <span class="spinner" aria-hidden="true"></span>
+        Checking status...
+      } @else {
+        Check approval status
+      }
+    </button>
+
+    <button
+      type="button"
+      class="btn btn-secondary btn-full"
+      (click)="onSignOut()"
+      [disabled]="isSigningOut()"
+    >
+      Sign out
+    </button>
+  </div>
+</app-auth-shell>

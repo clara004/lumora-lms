@@ -1,0 +1,80 @@
+<app-auth-shell>
+  <span class="status-badge status-badge--pending">Account Setup Required</span>
+  <h1 class="auth-title">
+    {{ isProfileErrorMode() ? 'Unable to load profile' : 'Profile setup incomplete' }}
+  </h1>
+  <p class="auth-subtitle">
+    @if (isProfileErrorMode()) {
+      We could not verify your Lumora user profile right now. Retry loading your profile or sign out.
+    } @else {
+      Your email address is verified, but no Lumora user profile exists yet. If you registered as a student, submit your pending student profile below. Otherwise, contact an administrator.
+    }
+  </p>
+
+  @if (userEmail()) {
+    <div class="info-box">
+      <div class="info-row">
+        <span class="info-label">Verified email</span>
+        <span class="info-value">{{ userEmail() }}</span>
+      </div>
+    </div>
+  }
+
+  @if (infoMessage(); as info) {
+    <div class="alert alert-info" role="status">{{ info }}</div>
+  }
+
+  @if (errorMessage(); as error) {
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  }
+
+  @if (!isProfileErrorMode()) {
+    <form [formGroup]="form" (ngSubmit)="onCreatePendingStudentProfile()" class="auth-form" novalidate>
+      <div class="form-field">
+        <label class="form-label" for="recovery-display-name">Full name</label>
+        <input
+          id="recovery-display-name"
+          type="text"
+          formControlName="displayName"
+          placeholder="Jane Doe"
+          class="form-input"
+        />
+        @if (form.controls.displayName.invalid && form.controls.displayName.touched) {
+          <span class="field-error">Full name must be between 1 and 100 characters.</span>
+        }
+        <span class="field-hint">
+          Creates a student profile with status set to pending for administrator review.
+        </span>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-full" [disabled]="isLoading()">
+        @if (isLoading()) {
+          <span class="spinner" aria-hidden="true"></span>
+          Submitting profile...
+        } @else {
+          Submit pending student profile
+        }
+      </button>
+    </form>
+  }
+
+  <div class="action-stack" style="margin-top: 12px;">
+    <button
+      type="button"
+      class="btn btn-secondary btn-full"
+      (click)="onRetryLookup()"
+      [disabled]="isLoading()"
+    >
+      Check profile again
+    </button>
+
+    <button
+      type="button"
+      class="btn btn-danger-outline btn-full"
+      (click)="onSignOut()"
+      [disabled]="isSigningOut()"
+    >
+      Sign out
+    </button>
+  </div>
+</app-auth-shell>

@@ -1,0 +1,28 @@
+<app-auth-shell maxWidth="wide">
+  <div class="welcome-content">
+    <span class="auth-eyebrow">LEARNING MANAGEMENT SYSTEM</span>
+
+    <h1>Learn with clarity.<br />Grow with purpose.</h1>
+
+    <p class="welcome-description">
+      Your learning journey starts here.
+      A smarter space for students, instructors, and administrators.
+    </p>
+
+    <div class="welcome-actions">
+      @if (continueRoute(); as targetRoute) {
+        <a [routerLink]="targetRoute" class="btn btn-primary">
+          Continue to your account
+        </a>
+      } @else {
+        <a routerLink="/login" class="btn btn-primary">Sign in</a>
+        <a routerLink="/register" class="btn btn-secondary">Create student account</a>
+      }
+    </div>
+
+    <div class="status-pill">
+      <span class="status-dot"></span>
+      Your Lumora application is running.
+    </div>
+  </div>
+</app-auth-shell>

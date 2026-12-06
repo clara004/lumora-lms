@@ -1,0 +1,137 @@
+<app-auth-shell>
+  <span class="auth-eyebrow">STUDENT REGISTRATION</span>
+  <h1 class="auth-title">Create your student account</h1>
+  <p class="auth-subtitle">
+    New accounts require email verification and administrator approval before accessing courses.
+  </p>
+
+  @if (errorMessage(); as error) {
+    <div class="alert alert-error" role="alert">
+      {{ error }}
+    </div>
+  }
+
+  <form [formGroup]="form" (ngSubmit)="onSubmit()" class="auth-form" novalidate>
+    <div class="form-field">
+      <label class="form-label" for="register-name">Full name</label>
+      <input
+        id="register-name"
+        type="text"
+        formControlName="displayName"
+        autocomplete="name"
+        placeholder="Jane Doe"
+        class="form-input"
+        [class.form-input--invalid]="hasFieldError('displayName')"
+      />
+      @if (hasFieldError('displayName')) {
+        <span class="field-error">
+          @if (form.controls.displayName.hasError('required')) {
+            Full name is required.
+          } @else {
+            Full name must be 100 characters or fewer.
+          }
+        </span>
+      }
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="register-email">Email address</label>
+      <input
+        id="register-email"
+        type="email"
+        formControlName="email"
+        autocomplete="email"
+        placeholder="student@example.com"
+        class="form-input"
+        [class.form-input--invalid]="hasFieldError('email')"
+      />
+      @if (hasFieldError('email')) {
+        <span class="field-error">
+          @if (form.controls.email.hasError('required')) {
+            Email address is required.
+          } @else {
+            Enter a valid email address.
+          }
+        </span>
+      }
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="register-password">Password</label>
+      <div class="form-input-wrapper">
+        <input
+          id="register-password"
+          [type]="showPassword() ? 'text' : 'password'"
+          formControlName="password"
+          autocomplete="new-password"
+          placeholder="At least 8 characters"
+          class="form-input form-input--with-toggle"
+          [class.form-input--invalid]="hasFieldError('password')"
+        />
+        <button
+          type="button"
+          class="password-toggle"
+          (click)="togglePasswordVisibility()"
+          [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+        >
+          {{ showPassword() ? 'Hide' : 'Show' }}
+        </button>
+      </div>
+      @if (hasFieldError('password')) {
+        <span class="field-error">
+          @if (form.controls.password.hasError('required')) {
+            Password is required.
+          } @else {
+            Password must be at least 8 characters.
+          }
+        </span>
+      }
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="register-confirm-password">Confirm password</label>
+      <div class="form-input-wrapper">
+        <input
+          id="register-confirm-password"
+          [type]="showConfirmPassword() ? 'text' : 'password'"
+          formControlName="confirmPassword"
+          autocomplete="new-password"
+          placeholder="Re-enter your password"
+          class="form-input form-input--with-toggle"
+          [class.form-input--invalid]="hasFieldError('confirmPassword') || hasPasswordMismatch()"
+        />
+        <button
+          type="button"
+          class="password-toggle"
+          (click)="toggleConfirmPasswordVisibility()"
+          [attr.aria-label]="showConfirmPassword() ? 'Hide confirm password' : 'Show confirm password'"
+        >
+          {{ showConfirmPassword() ? 'Hide' : 'Show' }}
+        </button>
+      </div>
+      @if (hasFieldError('confirmPassword')) {
+        <span class="field-error">Please confirm your password.</span>
+      } @else if (hasPasswordMismatch()) {
+        <span class="field-error">Passwords do not match.</span>
+      }
+    </div>
+
+    <button
+      type="submit"
+      class="btn btn-primary btn-full"
+      [disabled]="isSubmitting()"
+    >
+      @if (isSubmitting()) {
+        <span class="spinner" aria-hidden="true"></span>
+        Creating account...
+      } @else {
+        Create student account
+      }
+    </button>
+  </form>
+
+  <div class="auth-links">
+    Already have an account?
+    <a routerLink="/login" class="auth-link">Sign in</a>
+  </div>
+</app-auth-shell>

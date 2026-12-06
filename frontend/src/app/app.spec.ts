@@ -1,10 +1,23 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
 import { App } from './app';
+import { AuthFlowService } from './core/services/auth-flow.service';
+import { WelcomeComponent } from './features/auth/pages/welcome/welcome.component';
 
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [App],
+      imports: [App, WelcomeComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: AuthFlowService,
+          useValue: {
+            resolveCurrentAccountState: vi.fn().mockResolvedValue({ kind: 'unauthenticated' }),
+          },
+        },
+      ],
     }).compileComponents();
   });
 
@@ -14,8 +27,8 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render title', async () => {
-    const fixture = TestBed.createComponent(App);
+  it('should render the Lumora welcome page heading', async () => {
+    const fixture = TestBed.createComponent(WelcomeComponent);
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('h1')?.textContent).toContain('Learn with clarity.');

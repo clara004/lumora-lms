@@ -1,0 +1,122 @@
+<app-auth-shell>
+  <span class="status-badge status-badge--info">
+    {{ emailVerified() ? 'Email Verified' : 'Email Verification Required' }}
+  </span>
+  <h1 class="auth-title">
+    {{ emailVerified() ? 'Complete your student profile' : 'Verify your email address' }}
+  </h1>
+  <p class="auth-subtitle">
+    @if (emailVerified()) {
+      Your email address has been verified. We just need to finish saving your pending student profile.
+    } @else {
+      We sent a verification link to your email address. Verify your email before your student profile can be submitted for approval.
+    }
+  </p>
+
+  @if (userEmail()) {
+    <div class="info-box">
+      <div class="info-row">
+        <span class="info-label">Account email</span>
+        <span class="info-value">{{ userEmail() }}</span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">Verification status</span>
+        <span class="info-value">{{ emailVerified() ? 'Verified' : 'Pending verification' }}</span>
+      </div>
+    </div>
+  }
+
+  @if (statusMessage(); as message) {
+    <div class="alert alert-info" role="status">
+      {{ message }}
+    </div>
+  }
+
+  @if (errorMessage(); as error) {
+    <div class="alert alert-error" role="alert">
+      {{ error }}
+    </div>
+  }
+
+  @if (needsDisplayName()) {
+    <form [formGroup]="nameForm" (ngSubmit)="onRetryProfileCreation()" class="auth-form">
+      <div class="form-field">
+        <label class="form-label" for="verify-display-name">Full name</label>
+        <input
+          id="verify-display-name"
+          type="text"
+          formControlName="displayName"
+          placeholder="Jane Doe"
+          class="form-input"
+        />
+        @if (nameForm.controls.displayName.invalid && nameForm.controls.displayName.touched) {
+          <span class="field-error">Enter your full name (1–100 characters).</span>
+        }
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-full" [disabled]="isChecking()">
+        @if (isChecking()) {
+          <span class="spinner" aria-hidden="true"></span>
+          Creating profile...
+        } @else {
+          Save pending student profile
+        }
+      </button>
+    </form>
+  } @else {
+    <div class="action-stack">
+      @if (emailVerified()) {
+        <button
+          type="button"
+          class="btn btn-primary btn-full"
+          (click)="onRetryProfileCreation()"
+          [disabled]="isChecking()"
+        >
+          @if (isChecking()) {
+            <span class="spinner" aria-hidden="true"></span>
+            Creating profile...
+          } @else {
+            Retry profile setup
+          }
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="btn btn-primary btn-full"
+          (click)="onCheckVerification()"
+          [disabled]="isChecking()"
+        >
+          @if (isChecking()) {
+            <span class="spinner" aria-hidden="true"></span>
+            Checking verification...
+          } @else {
+            I have verified my email
+          }
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-secondary btn-full"
+          (click)="onResendEmail()"
+          [disabled]="isResending()"
+        >
+          @if (isResending()) {
+            <span class="spinner" aria-hidden="true"></span>
+            Sending email...
+          } @else {
+            Resend verification email
+          }
+        </button>
+      }
+
+      <button
+        type="button"
+        class="btn btn-danger-outline btn-full"
+        (click)="onSignOut()"
+        [disabled]="isSigningOut()"
+      >
+        Sign out
+      </button>
+    </div>
+  }
+</app-auth-shell>
