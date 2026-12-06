@@ -1,10 +1,11 @@
 import { Component, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
+
+import { BrandLogoComponent } from '../brand-logo/brand-logo.component';
 
 @Component({
   selector: 'app-auth-shell',
   standalone: true,
-  imports: [RouterLink],
+  imports: [BrandLogoComponent],
   templateUrl: './auth-shell.component.html',
   styleUrl: './auth-shell.component.scss',
 })

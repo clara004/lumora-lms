@@ -1,0 +1,56 @@
+<header class="topbar">
+  <div class="topbar__left">
+    <button
+      type="button"
+      class="icon-btn topbar__menu-btn"
+      (click)="onMenuToggle()"
+      aria-label="Toggle navigation menu"
+      [attr.aria-expanded]="menuOpen()"
+      aria-controls="dashboard-sidebar"
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M4 7H20M4 12H20M4 17H20"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </svg>
+    </button>
+
+    <div class="topbar__title-group">
+      <span class="topbar__title">{{ pageTitle() }}</span>
+    </div>
+  </div>
+
+  <div class="topbar__right">
+    @if (profile(); as current) {
+      <div class="topbar__user">
+        <span class="topbar__user-name">{{ current.displayName || current.email }}</span>
+        <span class="status-badge status-badge--info status-badge--compact">
+          {{ roleLabel() }}
+        </span>
+      </div>
+    }
+
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      (click)="onSignOut()"
+      [disabled]="isSigningOut()"
+    >
+      @if (isSigningOut()) {
+        <span class="spinner" aria-hidden="true"></span>
+        Signing out...
+      } @else {
+        Sign out
+      }
+    </button>
+  </div>
+</header>
+
+@if (signOutError(); as error) {
+  <div class="topbar__error-banner" role="alert">
+    {{ error }}
+  </div>
+}

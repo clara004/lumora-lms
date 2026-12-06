@@ -1,39 +1,43 @@
-<app-auth-shell maxWidth="wide">
-  <span class="status-badge status-badge--approved">Approved {{ expectedRole() }} session</span>
-  <h1 class="auth-title">Welcome to Lumora</h1>
-  <p class="auth-subtitle">
-    Authentication, email verification, account approval, and {{ expectedRole() }} role checks passed. Domain workspace features will be added in subsequent phases.
-  </p>
+<app-page-header
+  [eyebrow]="roleDisplayLabel + ' Workspace'"
+  title="Overview"
+  subtitle="Your account is verified, approved, and protected by role-based routing."
+/>
 
-  @if (profile(); as currentProfile) {
-    <div class="info-box">
-      <div class="info-row">
-        <span class="info-label">Name</span>
-        <span class="info-value">{{ currentProfile.displayName }}</span>
+<div class="dashboard-grid">
+  <app-surface-card
+    title="Account Summary"
+    subtitle="Loaded from your authoritative Firestore user profile"
+  >
+    @if (profile(); as currentProfile) {
+      <div class="info-box overview-info-box">
+        <div class="info-row">
+          <span class="info-label">Name</span>
+          <span class="info-value">{{ currentProfile.displayName }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Email</span>
+          <span class="info-value">{{ currentProfile.email }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Role</span>
+          <span class="info-value">{{ currentProfile.role }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Status</span>
+          <span class="info-value">{{ currentProfile.status }}</span>
+        </div>
       </div>
-      <div class="info-row">
-        <span class="info-label">Email</span>
-        <span class="info-value">{{ currentProfile.email }}</span>
-      </div>
-      <div class="info-row">
-        <span class="info-label">Role</span>
-        <span class="info-value">{{ currentProfile.role }}</span>
-      </div>
-      <div class="info-row">
-        <span class="info-label">Status</span>
-        <span class="info-value">{{ currentProfile.status }}</span>
-      </div>
-    </div>
-  }
+    } @else {
+      <p class="overview-loading">Loading profile details...</p>
+    }
+  </app-surface-card>
 
-  <div class="action-stack">
-    <button
-      type="button"
-      class="btn btn-secondary btn-full"
-      (click)="onSignOut()"
-      [disabled]="isSigningOut()"
-    >
-      Sign out
-    </button>
-  </div>
-</app-auth-shell>
+  <app-surface-card>
+    <app-empty-state
+      badge="Phase 3 Foundation"
+      title="Workspace ready for domain modules"
+      description="Use the navigation menu to preview the planned sections for this role. Course, assignment, grading, and approval features will be added in upcoming phases."
+    />
+  </app-surface-card>
+</div>

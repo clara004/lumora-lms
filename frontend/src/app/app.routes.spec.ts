@@ -3,9 +3,11 @@ import { approvedAccountGuard } from './core/guards/approved-account.guard';
 import { authGuard } from './core/guards/auth.guard';
 import { guestGuard } from './core/guards/guest.guard';
 import { verifiedEmailGuard } from './core/guards/verified-email.guard';
+import { getNavigationForRole } from './core/navigation/role-navigation';
+import { DashboardShellComponent } from './shared/components/dashboard-shell/dashboard-shell.component';
 
 describe('app.routes', () => {
-  it('defines all authentication, status, and role landing routes', () => {
+  it('defines all authentication, status, and role shell routes', () => {
     const paths = routes.map((route) => route.path);
 
     expect(paths).toEqual([
@@ -24,7 +26,7 @@ describe('app.routes', () => {
     ]);
   });
 
-  it('protects guest, verification, status, and role routes with expected guards', () => {
+  it('protects guest, verification, status, and parent role shell routes with expected guards', () => {
     const byPath = new Map(routes.map((route) => [route.path, route]));
 
     expect(byPath.get('login')?.canActivate).toEqual([guestGuard]);
@@ -45,6 +47,7 @@ describe('app.routes', () => {
 
     for (const rolePath of ['student', 'instructor', 'admin'] as const) {
       const route = byPath.get(rolePath);
+      expect(route?.component).toBe(DashboardShellComponent);
       expect(route?.data).toEqual({ expectedRole: rolePath });
       expect(route?.canActivate?.slice(0, 3)).toEqual([
         authGuard,
@@ -52,8 +55,26 @@ describe('app.routes', () => {
         approvedAccountGuard,
       ]);
       expect(route?.canActivate?.length).toBe(4);
+      expect(route?.children?.length).toBeGreaterThan(0);
     }
 
     expect(byPath.get('**')?.redirectTo).toBe('login');
+  });
+
+  it('defines a child route for every role navigation link so no sidebar link hits wildcard', () => {
+    const byPath = new Map(routes.map((route) => [route.path, route]));
+
+    for (const role of ['student', 'instructor', 'admin'] as const) {
+      const parentRoute = byPath.get(role);
+      const childPaths = new Set(
+        (parentRoute?.children ?? []).map((child) =>
+          child.path ? `/${role}/${child.path}` : `/${role}`
+        )
+      );
+
+      for (const navItem of getNavigationForRole(role)) {
+        expect(childPaths.has(navItem.route)).toBe(true);
+      }
+    }
   });
 });

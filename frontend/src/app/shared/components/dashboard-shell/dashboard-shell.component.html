@@ -1,0 +1,50 @@
+<button type="button" class="skip-link" (click)="focusMainContent(mainContent)">
+  Skip to main content
+</button>
+
+<div class="dashboard-layout">
+  <app-sidebar-nav
+    [items]="navItems()"
+    [roleLabel]="roleLabel()"
+    [homeRoute]="homeRoute()"
+    [mobileOpen]="mobileMenuOpen()"
+    (closeRequested)="closeMobileMenu()"
+  />
+
+  @if (mobileMenuOpen()) {
+    <div
+      class="dashboard-backdrop"
+      aria-hidden="true"
+      (click)="closeMobileMenu()"
+    ></div>
+  }
+
+  <div class="dashboard-workspace">
+    <app-top-navbar
+      [profile]="profile()"
+      [pageTitle]="pageTitle()"
+      [menuOpen]="mobileMenuOpen()"
+      [isSigningOut]="isSigningOut()"
+      [signOutError]="signOutError()"
+      (menuToggle)="toggleMobileMenu()"
+      (signOutRequested)="onSignOut()"
+    />
+
+    <main #mainContent id="main-content" class="dashboard-main" tabindex="-1">
+      <div class="page-container">
+        @if (sessionError(); as error) {
+          <div class="alert alert-error" role="alert">{{ error }}</div>
+        }
+
+        @if (profile()) {
+          <router-outlet />
+        } @else {
+          <div class="dashboard-loading" role="status" aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Verifying workspace access...</span>
+          </div>
+        }
+      </div>
+    </main>
+  </div>
+</div>

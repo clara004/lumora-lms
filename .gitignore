@@ -64,6 +64,20 @@ node_modules/
 
 # dotenv environment variables file
 .env
+.env.*
+*.local
+
+# Firebase Functions generated & dependency artifacts
+functions/node_modules/
+functions/lib/
+functions/dist-test/
+functions/.runtimeconfig.json
+
+# Local credential files (never commit)
+*service-account*.json
+*serviceAccount*.json
+firebase-adminsdk-*.json
+application_default_credentials.json
 
 # dataconnect generated files
 .dataconnect

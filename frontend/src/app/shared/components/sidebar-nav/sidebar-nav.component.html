@@ -1,0 +1,111 @@
+<aside
+  id="dashboard-sidebar"
+  class="sidebar"
+  [class.sidebar--open]="mobileOpen()"
+  (keydown.escape)="onCloseClick()"
+>
+  <div class="sidebar__header">
+    <app-brand-logo [linkTo]="homeRoute()" [compact]="true" />
+    <button
+      type="button"
+      class="icon-btn sidebar__close-btn"
+      (click)="onCloseClick()"
+      aria-label="Close navigation menu"
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M6 6L18 18M18 6L6 18"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </svg>
+    </button>
+  </div>
+
+  @if (roleLabel(); as label) {
+    <div class="sidebar__role-section">
+      <span class="sidebar__role-label">{{ label }} Workspace</span>
+    </div>
+  }
+
+  <nav class="sidebar__nav" aria-label="Portal navigation">
+    <ul class="sidebar__list">
+      @for (item of items(); track item.route) {
+        <li>
+          <a
+            [routerLink]="item.route"
+            routerLinkActive="sidebar__link--active"
+            [routerLinkActiveOptions]="{ exact: item.exact ?? false }"
+            ariaCurrentWhenActive="page"
+            class="sidebar__link"
+            (click)="onNavItemClick()"
+          >
+            <span class="sidebar__icon" aria-hidden="true">
+              @switch (item.icon) {
+                @case ('overview') {
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M4 13H10V4H4V13ZM4 20H10V15H4V20ZM14 20H20V11H14V20ZM14 4V9H20V4H14Z"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                }
+                @case ('courses') {
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M12 7.5C9.5 5.8 6.5 5.3 3 6.2V18C6.5 17.1 9.5 17.6 12 19.3M12 7.5C14.5 5.8 17.5 5.3 21 6.2V18C17.5 17.1 14.5 17.6 12 19.3M12 7.5V19.3"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                }
+                @case ('assignments') {
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M9 5H7C5.9 5 5 5.9 5 7V19C5 20.1 5.9 21 7 21H17C18.1 21 19 20.1 19 19V7C19 5.9 18.1 5 17 5H15M9 5C9 6.1 9.9 7 11 7H13C14.1 7 15 6.1 15 5M9 5C9 3.9 9.9 3 11 3H13C14.1 3 15 3.9 15 5M9 12H15M9 16H13"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                }
+                @case ('grades') {
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M9 12L11 14L15 10M7 4H17C18.7 4 20 5.3 20 7V17C20 18.7 18.7 20 17 20H7C5.3 20 4 18.7 4 17V7C4 5.3 5.3 4 7 4Z"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                }
+                @case ('users') {
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M16 21V19C16 16.8 14.2 15 12 15H6C3.8 15 2 16.8 2 19V21M9 11C11.2 11 13 9.2 13 7C13 4.8 11.2 3 9 3C6.8 3 5 4.8 5 7C5 9.2 6.8 11 9 11ZM22 21V19C22 17.1 20.7 15.6 19 15.1M16 3.1C17.7 3.6 19 5.1 19 7C19 8.9 17.7 10.4 16 10.9"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                }
+              }
+            </span>
+            <span>{{ item.label }}</span>
+          </a>
+        </li>
+      }
+    </ul>
+  </nav>
+
+  <footer class="sidebar__footer">
+    <span>Lumora LMS</span>
+  </footer>
+</aside>
