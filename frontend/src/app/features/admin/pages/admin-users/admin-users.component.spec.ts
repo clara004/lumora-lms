@@ -1,0 +1,176 @@
+import { TestBed } from '@angular/core/testing';
+import { Timestamp } from '@angular/fire/firestore';
+
+import { UserProfile } from '../../../../core/models/user.model';
+import { AdminUsersService } from '../../../../core/services/admin-users.service';
+import { AuthService } from '../../../../core/services/auth.service';
+import { AdminUsersComponent } from './admin-users.component';
+
+function makeUser(overrides: Partial<UserProfile> = {}): UserProfile {
+  return {
+    uid: 'student-1',
+    email: 'student-1@example.com',
+    displayName: 'Jane Student',
+    role: 'student',
+    status: 'pending',
+    studentNumber: null,
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+    ...overrides,
+  };
+}
+
+describe('AdminUsersComponent', () => {
+  let adminUsersServiceMock: {
+    listUsers: ReturnType<typeof vi.fn>;
+    approveStudent: ReturnType<typeof vi.fn>;
+    rejectStudent: ReturnType<typeof vi.fn>;
+    suspendUser: ReturnType<typeof vi.fn>;
+    restoreUser: ReturnType<typeof vi.fn>;
+    promoteToInstructor: ReturnType<typeof vi.fn>;
+    mapError: ReturnType<typeof vi.fn>;
+  };
+
+  beforeEach(async () => {
+    adminUsersServiceMock = {
+      listUsers: vi.fn().mockResolvedValue([makeUser()]),
+      approveStudent: vi.fn().mockResolvedValue({
+        ok: true,
+        uid: 'student-1',
+        role: 'student',
+        status: 'approved',
+        studentNumber: 'LM-2026-00001',
+        auditLogId: 'log-1',
+      }),
+      rejectStudent: vi.fn().mockResolvedValue({
+        ok: true,
+        uid: 'student-1',
+        role: 'student',
+        status: 'rejected',
+        studentNumber: null,
+        auditLogId: 'log-2',
+      }),
+      suspendUser: vi.fn().mockResolvedValue({
+        ok: true,
+        uid: 'student-1',
+        role: 'student',
+        status: 'suspended',
+        studentNumber: 'LM-2026-00001',
+        auditLogId: 'log-3',
+      }),
+      restoreUser: vi.fn().mockResolvedValue({
+        ok: true,
+        uid: 'student-1',
+        role: 'student',
+        status: 'approved',
+        studentNumber: 'LM-2026-00001',
+        auditLogId: 'log-4',
+      }),
+      promoteToInstructor: vi.fn().mockResolvedValue({
+        ok: true,
+        uid: 'student-1',
+        role: 'instructor',
+        status: 'approved',
+        studentNumber: 'LM-2026-00001',
+        auditLogId: 'log-5',
+      }),
+      mapError: vi.fn().mockReturnValue('Admin operation failed.'),
+    };
+
+    await TestBed.configureTestingModule({
+      imports: [AdminUsersComponent],
+      providers: [
+        { provide: AdminUsersService, useValue: adminUsersServiceMock },
+        { provide: AuthService, useValue: { currentUser: { uid: 'admin-1' } } },
+      ],
+    }).compileComponents();
+  });
+
+  it('loads pending users on init and displays user details', async () => {
+    const fixture = TestBed.createComponent(AdminUsersComponent);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(adminUsersServiceMock.listUsers).toHaveBeenCalledWith({
+      role: 'all',
+      status: 'pending',
+    });
+    expect(fixture.nativeElement.textContent).toContain('Jane Student');
+    expect(fixture.nativeElement.textContent).toContain('student-1@example.com');
+  });
+
+  it('requires confirmation before approving a pending student and refreshes the list', async () => {
+    const fixture = TestBed.createComponent(AdminUsersComponent);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance;
+    const student = component.selectedUser()!;
+    component.openConfirmation('approve', student);
+    fixture.detectChanges();
+
+    expect(adminUsersServiceMock.approveStudent).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('Approve Student Registration');
+
+    adminUsersServiceMock.listUsers.mockResolvedValueOnce([
+      makeUser({ status: 'approved', studentNumber: 'LM-2026-00001' }),
+    ]);
+
+    await component.confirmAction();
+    fixture.detectChanges();
+
+    expect(adminUsersServiceMock.approveStudent).toHaveBeenCalledWith('student-1');
+    expect(component.successMessage()).toContain('LM-2026-00001');
+    expect(adminUsersServiceMock.listUsers).toHaveBeenCalledTimes(2);
+  });
+
+  it('enforces a required reason before confirming suspension', async () => {
+    const approvedStudent = makeUser({
+      status: 'approved',
+      studentNumber: 'LM-2026-00001',
+    });
+    adminUsersServiceMock.listUsers.mockResolvedValue([approvedStudent]);
+
+    const fixture = TestBed.createComponent(AdminUsersComponent);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance;
+    component.openConfirmation('suspend', approvedStudent);
+    component.actionReason.set('  ');
+
+    await component.confirmAction();
+    expect(component.reasonError()).toContain('at least 3 characters');
+    expect(adminUsersServiceMock.suspendUser).not.toHaveBeenCalled();
+
+    component.actionReason.set('Academic misconduct review');
+    await component.confirmAction();
+
+    expect(adminUsersServiceMock.suspendUser).toHaveBeenCalledWith(
+      'student-1',
+      'Academic misconduct review'
+    );
+  });
+
+  it('blocks self-suspension and admin suspension in UI permissions', async () => {
+    const selfAdmin = makeUser({
+      uid: 'admin-1',
+      role: 'admin',
+      status: 'approved',
+    });
+    const otherAdmin = makeUser({
+      uid: 'admin-2',
+      role: 'admin',
+      status: 'approved',
+    });
+    adminUsersServiceMock.listUsers.mockResolvedValue([selfAdmin, otherAdmin]);
+
+    const fixture = TestBed.createComponent(AdminUsersComponent);
+    await fixture.whenStable();
+
+    const component = fixture.componentInstance;
+    expect(component.canSuspend(selfAdmin)).toBe(false);
+    expect(component.canPromote(selfAdmin)).toBe(false);
+    expect(component.canSuspend(otherAdmin)).toBe(false);
+  });
+});

@@ -1,0 +1,361 @@
+<app-page-header
+  eyebrow="Admin Workspace"
+  title="User Approvals & Account Lifecycle"
+  subtitle="Review student registrations, manage account status, assign student numbers through trusted Cloud Functions, and promote eligible instructors."
+>
+  <div page-actions class="header-actions">
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      (click)="onQuickFilterPending()"
+      [disabled]="isLoading()"
+    >
+      Pending Queue
+    </button>
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      (click)="onShowAllUsers()"
+      [disabled]="isLoading()"
+    >
+      All Users
+    </button>
+    <button
+      type="button"
+      class="btn btn-primary btn-sm"
+      (click)="loadUsers()"
+      [disabled]="isLoading()"
+    >
+      @if (isLoading()) {
+        <span class="spinner" aria-hidden="true"></span>
+        Refreshing...
+      } @else {
+        Refresh
+      }
+    </button>
+  </div>
+</app-page-header>
+
+@if (successMessage(); as msg) {
+  <div class="alert alert-success" role="status">{{ msg }}</div>
+}
+
+@if (actionError(); as error) {
+  <div class="alert alert-error" role="alert">{{ error }}</div>
+}
+
+<app-surface-card [compact]="true" class="filter-card">
+  <div class="filters-grid">
+    <div class="form-field">
+      <label class="form-label" for="filter-role">Role</label>
+      <select
+        id="filter-role"
+        class="form-input"
+        [ngModel]="selectedRoleFilter()"
+        (ngModelChange)="selectedRoleFilter.set($event); onFilterChange()"
+      >
+        <option value="all">All roles</option>
+        @for (role of roleOptions; track role) {
+          <option [value]="role">{{ getRoleLabel(role) }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="filter-status">Account status</label>
+      <select
+        id="filter-status"
+        class="form-input"
+        [ngModel]="selectedStatusFilter()"
+        (ngModelChange)="selectedStatusFilter.set($event); onFilterChange()"
+      >
+        <option value="all">All statuses</option>
+        @for (status of statusOptions; track status) {
+          <option [value]="status">{{ status }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="filter-search">Search loaded users</label>
+      <input
+        id="filter-search"
+        type="search"
+        class="form-input"
+        placeholder="Name, email, or student number"
+        [ngModel]="searchQuery()"
+        (ngModelChange)="searchQuery.set($event)"
+      />
+    </div>
+  </div>
+
+  <div class="summary-strip" aria-live="polite">
+    <span class="summary-chip">Loaded: {{ statusSummary().total }}</span>
+    <span class="status-badge status-badge--pending status-badge--compact">
+      Pending: {{ statusSummary().pending }}
+    </span>
+    <span class="status-badge status-badge--approved status-badge--compact">
+      Approved: {{ statusSummary().approved }}
+    </span>
+    <span class="status-badge status-badge--rejected status-badge--compact">
+      Rejected: {{ statusSummary().rejected }}
+    </span>
+    <span class="status-badge status-badge--suspended status-badge--compact">
+      Suspended: {{ statusSummary().suspended }}
+    </span>
+  </div>
+</app-surface-card>
+
+@if (loadError(); as error) {
+  <div class="alert alert-error" role="alert">
+    {{ error }}
+  </div>
+}
+
+<div class="admin-layout">
+  <app-surface-card
+    title="Registered Users"
+    subtitle="Select a user to inspect details and perform lifecycle actions"
+  >
+    @if (isLoading()) {
+      <div class="loading-state" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Loading user accounts...</span>
+      </div>
+    } @else if (filteredUsers().length === 0) {
+      <app-empty-state
+        badge="No Matching Users"
+        title="No user accounts match the current filters"
+        description="Adjust the role/status filters or refresh to check for new student registrations."
+      >
+        <button type="button" class="btn btn-secondary btn-sm" (click)="onShowAllUsers()">
+          View all users
+        </button>
+      </app-empty-state>
+    } @else {
+      <div class="table-wrapper">
+        <table class="users-table">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Student #</th>
+              <th>Registered</th>
+              <th class="users-table__actions-col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (user of filteredUsers(); track user.uid) {
+              <tr
+                class="users-table__row"
+                [class.users-table__row--selected]="selectedUser()?.uid === user.uid"
+              >
+                <td data-label="User">
+                  <div class="user-cell">
+                    <span class="user-cell__name">{{ user.displayName || 'Unnamed user' }}</span>
+                    <span class="user-cell__email">{{ user.email }}</span>
+                  </div>
+                </td>
+                <td data-label="Role">{{ getRoleLabel(user.role) }}</td>
+                <td data-label="Status">
+                  <span
+                    class="status-badge status-badge--compact"
+                    [class.status-badge--pending]="user.status === 'pending'"
+                    [class.status-badge--approved]="user.status === 'approved'"
+                    [class.status-badge--rejected]="user.status === 'rejected'"
+                    [class.status-badge--suspended]="user.status === 'suspended'"
+                  >
+                    {{ user.status }}
+                  </span>
+                </td>
+                <td data-label="Student #">
+                  <span class="mono-text">{{ user.studentNumber ?? '—' }}</span>
+                </td>
+                <td data-label="Registered">
+                  {{ user.createdAt.toDate() | date: 'mediumDate' }}
+                </td>
+                <td data-label="Action" class="users-table__actions-col">
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    (click)="selectUser(user)"
+                  >
+                    {{ selectedUser()?.uid === user.uid ? 'Selected' : 'Manage' }}
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </app-surface-card>
+
+  <app-surface-card
+    title="Account Details"
+    subtitle="Authoritative profile details and permitted lifecycle actions"
+  >
+    @if (selectedUser(); as user) {
+      <div class="info-box">
+        <div class="info-row">
+          <span class="info-label">Full name</span>
+          <span class="info-value">{{ user.displayName || '—' }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Email</span>
+          <span class="info-value">{{ user.email }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">User ID</span>
+          <span class="info-value mono-text">{{ user.uid }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Role</span>
+          <span class="info-value">{{ getRoleLabel(user.role) }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Status</span>
+          <span class="info-value">{{ user.status }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Student number</span>
+          <span class="info-value mono-text">{{ user.studentNumber ?? 'Not assigned' }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Created</span>
+          <span class="info-value">{{ user.createdAt.toDate() | date: 'medium' }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Updated</span>
+          <span class="info-value">{{ user.updatedAt.toDate() | date: 'medium' }}</span>
+        </div>
+      </div>
+
+      @if (pendingConfirmation(); as confirm) {
+        <div class="confirm-panel" role="region" [attr.aria-label]="confirm.title">
+          <h3 class="confirm-panel__title">{{ confirm.title }}</h3>
+          <p class="confirm-panel__description">{{ confirm.description }}</p>
+
+          @if (confirm.type !== 'approve') {
+            <div class="form-field confirm-panel__field">
+              <label class="form-label" for="action-reason">
+                Reason {{ confirm.reasonRequired ? '(required)' : '(optional)' }}
+              </label>
+              <textarea
+                id="action-reason"
+                rows="3"
+                maxlength="500"
+                class="form-input"
+                [placeholder]="
+                  confirm.reasonRequired
+                    ? 'Explain why this account is being suspended...'
+                    : 'Optional note for the audit log...'
+                "
+                [ngModel]="actionReason()"
+                (ngModelChange)="actionReason.set($event); reasonError.set(null)"
+              ></textarea>
+              @if (reasonError(); as rErr) {
+                <span class="field-error">{{ rErr }}</span>
+              }
+            </div>
+          }
+
+          <div class="confirm-panel__actions">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [class.btn-primary]="!confirm.isDestructive"
+              [class.btn-danger-outline]="confirm.isDestructive"
+              (click)="confirmAction()"
+              [disabled]="isMutating()"
+            >
+              @if (isMutating()) {
+                <span class="spinner" aria-hidden="true"></span>
+                Processing...
+              } @else {
+                {{ confirm.confirmLabel }}
+              }
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              (click)="cancelConfirmation()"
+              [disabled]="isMutating()"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      } @else {
+        <div class="action-stack">
+          @if (canApprove(user)) {
+            <button
+              type="button"
+              class="btn btn-primary btn-full"
+              (click)="openConfirmation('approve', user)"
+            >
+              Approve Student & Assign Number
+            </button>
+          }
+
+          @if (canReject(user)) {
+            <button
+              type="button"
+              class="btn btn-danger-outline btn-full"
+              (click)="openConfirmation('reject', user)"
+            >
+              Reject Registration
+            </button>
+          }
+
+          @if (canPromote(user)) {
+            <button
+              type="button"
+              class="btn btn-secondary btn-full"
+              (click)="openConfirmation('promote', user)"
+            >
+              Promote to Instructor
+            </button>
+          }
+
+          @if (canSuspend(user)) {
+            <button
+              type="button"
+              class="btn btn-danger-outline btn-full"
+              (click)="openConfirmation('suspend', user)"
+            >
+              Suspend Account
+            </button>
+          }
+
+          @if (canRestore(user)) {
+            <button
+              type="button"
+              class="btn btn-primary btn-full"
+              (click)="openConfirmation('restore', user)"
+            >
+              Restore Approved Account
+            </button>
+          }
+
+          @if (user.status === 'rejected') {
+            <div class="alert alert-info detail-note">
+              Rejected registrations are closed and cannot be restored automatically.
+            </div>
+          }
+
+          @if (user.role === 'admin') {
+            <div class="alert alert-info detail-note">
+              Administrator accounts are protected from self-modification and panel suspension.
+            </div>
+          }
+        </div>
+      }
+    } @else {
+      <p class="empty-detail">
+        Select a user from the table to view full profile details and available lifecycle actions.
+      </p>
+    }
+  </app-surface-card>
+</div>

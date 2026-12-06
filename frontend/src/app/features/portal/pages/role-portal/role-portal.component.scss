@@ -1,1 +1,9 @@
-/* Uses shared Lumora auth styles in src/styles.scss */
+.overview-info-box {
+  margin-bottom: 0;
+}
+
+.overview-loading {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}

@@ -1,0 +1,339 @@
+import { DatePipe } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+
+import {
+  USER_ROLES,
+  USER_STATUSES,
+  UserProfile,
+  UserRole,
+  UserStatus,
+} from '../../../../core/models/user.model';
+import { getRoleDisplayLabel } from '../../../../core/navigation/role-navigation';
+import { AdminUsersService } from '../../../../core/services/admin-users.service';
+import { AuthService } from '../../../../core/services/auth.service';
+import { EmptyStateComponent } from '../../../../shared/components/empty-state/empty-state.component';
+import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
+import { SurfaceCardComponent } from '../../../../shared/components/surface-card/surface-card.component';
+
+export type PendingAdminActionType =
+  | 'approve'
+  | 'reject'
+  | 'suspend'
+  | 'restore'
+  | 'promote';
+
+export interface PendingAdminConfirmation {
+  type: PendingAdminActionType;
+  user: UserProfile;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  reasonRequired: boolean;
+  isDestructive: boolean;
+}
+
+@Component({
+  selector: 'app-admin-users',
+  standalone: true,
+  imports: [
+    DatePipe,
+    FormsModule,
+    PageHeaderComponent,
+    SurfaceCardComponent,
+    EmptyStateComponent,
+  ],
+  templateUrl: './admin-users.component.html',
+  styleUrl: './admin-users.component.scss',
+})
+export class AdminUsersComponent implements OnInit {
+  private readonly adminUsersService = inject(AdminUsersService);
+  private readonly authService = inject(AuthService);
+
+  readonly roleOptions = USER_ROLES;
+  readonly statusOptions = USER_STATUSES;
+
+  readonly selectedRoleFilter = signal<UserRole | 'all'>('all');
+  readonly selectedStatusFilter = signal<UserStatus | 'all'>('pending');
+  readonly searchQuery = signal<string>('');
+
+  readonly users = signal<UserProfile[]>([]);
+  readonly selectedUser = signal<UserProfile | null>(null);
+  readonly pendingConfirmation = signal<PendingAdminConfirmation | null>(null);
+  readonly actionReason = signal<string>('');
+  readonly reasonError = signal<string | null>(null);
+
+  readonly isLoading = signal<boolean>(false);
+  readonly isMutating = signal<boolean>(false);
+  readonly loadError = signal<string | null>(null);
+  readonly actionError = signal<string | null>(null);
+  readonly successMessage = signal<string | null>(null);
+
+  readonly currentAdminUid = computed(() => this.authService.currentUser?.uid ?? null);
+
+  readonly filteredUsers = computed(() => {
+    const term = this.searchQuery().trim().toLowerCase();
+    const list = this.users();
+    if (!term) {
+      return list;
+    }
+
+    return list.filter(
+      (user) =>
+        user.displayName.toLowerCase().includes(term) ||
+        user.email.toLowerCase().includes(term) ||
+        (user.studentNumber?.toLowerCase().includes(term) ?? false)
+    );
+  });
+
+  readonly statusSummary = computed(() => {
+    const list = this.users();
+    return {
+      total: list.length,
+      pending: list.filter((u) => u.status === 'pending').length,
+      approved: list.filter((u) => u.status === 'approved').length,
+      rejected: list.filter((u) => u.status === 'rejected').length,
+      suspended: list.filter((u) => u.status === 'suspended').length,
+    };
+  });
+
+  async ngOnInit(): Promise<void> {
+    await this.loadUsers();
+  }
+
+  async loadUsers(): Promise<void> {
+    this.isLoading.set(true);
+    this.loadError.set(null);
+
+    const previouslySelectedUid = this.selectedUser()?.uid ?? null;
+
+    try {
+      const results = await this.adminUsersService.listUsers({
+        role: this.selectedRoleFilter(),
+        status: this.selectedStatusFilter(),
+      });
+      this.users.set(results);
+
+      if (previouslySelectedUid) {
+        const refreshedSelection =
+          results.find((u) => u.uid === previouslySelectedUid) ?? null;
+        this.selectedUser.set(refreshedSelection);
+      } else if (results.length > 0) {
+        this.selectedUser.set(results[0]);
+      } else {
+        this.selectedUser.set(null);
+      }
+    } catch (error) {
+      this.loadError.set(this.adminUsersService.mapError(error));
+    } finally {
+      this.isLoading.set(false);
+    }
+  }
+
+  async onFilterChange(): Promise<void> {
+    this.pendingConfirmation.set(null);
+    await this.loadUsers();
+  }
+
+  async onQuickFilterPending(): Promise<void> {
+    this.selectedRoleFilter.set('student');
+    this.selectedStatusFilter.set('pending');
+    this.searchQuery.set('');
+    this.pendingConfirmation.set(null);
+    await this.loadUsers();
+  }
+
+  async onShowAllUsers(): Promise<void> {
+    this.selectedRoleFilter.set('all');
+    this.selectedStatusFilter.set('all');
+    this.searchQuery.set('');
+    this.pendingConfirmation.set(null);
+    await this.loadUsers();
+  }
+
+  selectUser(user: UserProfile): void {
+    this.selectedUser.set(user);
+    this.pendingConfirmation.set(null);
+    this.actionError.set(null);
+    this.reasonError.set(null);
+  }
+
+  getRoleLabel(role: UserRole): string {
+    return getRoleDisplayLabel(role);
+  }
+
+  isSelf(user: UserProfile): boolean {
+    const adminUid = this.currentAdminUid();
+    return Boolean(adminUid && user.uid === adminUid);
+  }
+
+  canApprove(user: UserProfile): boolean {
+    return user.role === 'student' && user.status === 'pending';
+  }
+
+  canReject(user: UserProfile): boolean {
+    return user.role === 'student' && user.status === 'pending';
+  }
+
+  canSuspend(user: UserProfile): boolean {
+    return (
+      user.status === 'approved' &&
+      user.role !== 'admin' &&
+      !this.isSelf(user)
+    );
+  }
+
+  canRestore(user: UserProfile): boolean {
+    return user.status === 'suspended';
+  }
+
+  canPromote(user: UserProfile): boolean {
+    return (
+      user.role === 'student' &&
+      user.status === 'approved' &&
+      !this.isSelf(user)
+    );
+  }
+
+  openConfirmation(type: PendingAdminActionType, user: UserProfile): void {
+    this.actionError.set(null);
+    this.successMessage.set(null);
+    this.actionReason.set('');
+    this.reasonError.set(null);
+
+    switch (type) {
+      case 'approve':
+        this.pendingConfirmation.set({
+          type,
+          user,
+          title: 'Approve Student Registration',
+          description: `Approving ${user.displayName || user.email} will allocate a unique student number and grant student portal access.`,
+          confirmLabel: 'Confirm Approval',
+          reasonRequired: false,
+          isDestructive: false,
+        });
+        break;
+      case 'reject':
+        this.pendingConfirmation.set({
+          type,
+          user,
+          title: 'Reject Student Registration',
+          description: `Rejecting ${user.displayName || user.email} denies access to Lumora. Rejected accounts cannot be restored automatically.`,
+          confirmLabel: 'Confirm Rejection',
+          reasonRequired: false,
+          isDestructive: true,
+        });
+        break;
+      case 'suspend':
+        this.pendingConfirmation.set({
+          type,
+          user,
+          title: 'Suspend Account',
+          description: `Suspending ${user.displayName || user.email} immediately revokes access to protected Lumora portals and records a mandatory audit reason.`,
+          confirmLabel: 'Confirm Suspension',
+          reasonRequired: true,
+          isDestructive: true,
+        });
+        break;
+      case 'restore':
+        this.pendingConfirmation.set({
+          type,
+          user,
+          title: 'Restore Suspended Account',
+          description: `Restoring ${user.displayName || user.email} returns their account to approved status while preserving their role and student number.`,
+          confirmLabel: 'Confirm Restore',
+          reasonRequired: false,
+          isDestructive: false,
+        });
+        break;
+      case 'promote':
+        this.pendingConfirmation.set({
+          type,
+          user,
+          title: 'Promote Student to Instructor',
+          description: `Promoting ${user.displayName || user.email} changes their role to Instructor and preserves their historical student number.`,
+          confirmLabel: 'Confirm Promotion',
+          reasonRequired: false,
+          isDestructive: false,
+        });
+        break;
+    }
+  }
+
+  cancelConfirmation(): void {
+    if (!this.isMutating()) {
+      this.pendingConfirmation.set(null);
+      this.actionReason.set('');
+      this.reasonError.set(null);
+    }
+  }
+
+  async confirmAction(): Promise<void> {
+    const pending = this.pendingConfirmation();
+    if (!pending || this.isMutating()) {
+      return;
+    }
+
+    const trimmedReason = this.actionReason().trim();
+    if (pending.reasonRequired && trimmedReason.length < 3) {
+      this.reasonError.set('Please enter a suspension reason (at least 3 characters).');
+      return;
+    }
+    if (trimmedReason.length > 500) {
+      this.reasonError.set('Reason must be 500 characters or fewer.');
+      return;
+    }
+
+    this.reasonError.set(null);
+    this.actionError.set(null);
+    this.successMessage.set(null);
+    this.isMutating.set(true);
+
+    try {
+      let result;
+      switch (pending.type) {
+        case 'approve':
+          result = await this.adminUsersService.approveStudent(pending.user.uid);
+          this.successMessage.set(
+            `Approved ${pending.user.displayName || pending.user.email} and assigned student number ${result.studentNumber}.`
+          );
+          break;
+        case 'reject':
+          await this.adminUsersService.rejectStudent(pending.user.uid, trimmedReason);
+          this.successMessage.set(
+            `Rejected registration for ${pending.user.displayName || pending.user.email}.`
+          );
+          break;
+        case 'suspend':
+          await this.adminUsersService.suspendUser(pending.user.uid, trimmedReason);
+          this.successMessage.set(
+            `Suspended account for ${pending.user.displayName || pending.user.email}.`
+          );
+          break;
+        case 'restore':
+          await this.adminUsersService.restoreUser(pending.user.uid, trimmedReason);
+          this.successMessage.set(
+            `Restored approved status for ${pending.user.displayName || pending.user.email}.`
+          );
+          break;
+        case 'promote':
+          await this.adminUsersService.promoteToInstructor(
+            pending.user.uid,
+            trimmedReason
+          );
+          this.successMessage.set(
+            `Promoted ${pending.user.displayName || pending.user.email} to Instructor.`
+          );
+          break;
+      }
+
+      this.pendingConfirmation.set(null);
+      this.actionReason.set('');
+      await this.loadUsers();
+    } catch (error) {
+      this.actionError.set(this.adminUsersService.mapError(error));
+    } finally {
+      this.isMutating.set(false);
+    }
+  }
+}

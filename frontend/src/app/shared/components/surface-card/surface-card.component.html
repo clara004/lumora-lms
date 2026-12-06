@@ -1,0 +1,16 @@
+<section class="surface-card" [class.surface-card--compact]="compact()">
+  @if (title() || subtitle()) {
+    <header class="surface-card__header">
+      @if (title(); as heading) {
+        <h2 class="surface-card__title">{{ heading }}</h2>
+      }
+      @if (subtitle(); as sub) {
+        <p class="surface-card__subtitle">{{ sub }}</p>
+      }
+    </header>
+  }
+
+  <div class="surface-card__body">
+    <ng-content />
+  </div>
+</section>

@@ -1,0 +1,10 @@
+<div class="empty-state">
+  @if (badge(); as label) {
+    <span class="status-badge status-badge--info">{{ label }}</span>
+  }
+  <h2 class="empty-state__title">{{ title() }}</h2>
+  <p class="empty-state__description">{{ description() }}</p>
+  <div class="empty-state__actions">
+    <ng-content />
+  </div>
+</div>

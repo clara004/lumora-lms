@@ -1,0 +1,27 @@
+.empty-state {
+  text-align: center;
+  padding: 28px 16px;
+}
+
+.empty-state__title {
+  margin: 0 0 8px;
+  color: var(--color-primary);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.empty-state__description {
+  margin: 0 auto;
+  max-width: 520px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.empty-state__actions {
+  margin-top: 18px;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
