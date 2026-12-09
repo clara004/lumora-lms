@@ -11,4 +11,5 @@ import { BrandLogoComponent } from '../brand-logo/brand-logo.component';
 })
 export class AuthShellComponent {
   readonly maxWidth = input<'narrow' | 'wide'>('narrow');
+  readonly variant = input<'default' | 'login'>('default');
 }

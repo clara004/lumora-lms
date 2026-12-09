@@ -1,8 +1,7 @@
-<app-auth-shell>
-  <span class="auth-eyebrow">WELCOME BACK</span>
-  <h1 class="auth-title">Sign in to Lumora</h1>
+<app-auth-shell variant="login">
+  <h1 class="auth-title">Welcome to Lumora</h1>
   <p class="auth-subtitle">
-    Access your courses, assignments, and learning workspace.
+    Sign in with your university credentials to continue.
   </p>
 
   @if (errorMessage(); as error) {
@@ -11,15 +10,19 @@
     </div>
   }
 
+  @if (infoMessage(); as info) {
+    <div class="alert alert-info" role="status">{{ info }}</div>
+  }
+
   <form [formGroup]="form" (ngSubmit)="onSubmit()" class="auth-form" novalidate>
     <div class="form-field">
-      <label class="form-label" for="login-email">Email address</label>
+      <label class="form-label" for="login-email">University Email</label>
       <input
         id="login-email"
         type="email"
         formControlName="email"
         autocomplete="email"
-        placeholder="student@example.com"
+        placeholder="name@university.edu"
         class="form-input"
         [class.form-input--invalid]="hasFieldError('email')"
       />
@@ -35,7 +38,12 @@
     </div>
 
     <div class="form-field">
-      <label class="form-label" for="login-password">Password</label>
+      <div class="form-label-row">
+        <label class="form-label" for="login-password">Password</label>
+        <button type="button" class="text-button" (click)="onForgotPassword()" [disabled]="isSendingReset()">
+          @if (isSendingReset()) { Sending link... } @else { Forgot password? }
+        </button>
+      </div>
       <div class="form-input-wrapper">
         <input
           id="login-password"
@@ -52,13 +60,18 @@
           (click)="togglePasswordVisibility()"
           [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
         >
-          {{ showPassword() ? 'Hide' : 'Show' }}
+          <span aria-hidden="true">{{ showPassword() ? 'Hide' : 'Show' }}</span>
         </button>
       </div>
       @if (hasFieldError('password')) {
         <span class="field-error">Password is required.</span>
       }
     </div>
+
+    <label class="remember-row" for="remember-credentials">
+      <input id="remember-credentials" type="checkbox" formControlName="rememberCredentials" />
+      <span>Remember Credentials</span>
+    </label>
 
     <button
       type="submit"
@@ -69,13 +82,19 @@
         <span class="spinner" aria-hidden="true"></span>
         Signing in...
       } @else {
-        Sign in
+        Sign In to Student Portal <span aria-hidden="true">→</span>
       }
     </button>
+
+    <button type="button" class="btn btn-secondary btn-full sso-button" disabled aria-describedby="sso-unavailable" title="Configure the university identity provider to enable SSO.">
+      <span aria-hidden="true">▣</span> University Identity Provider (SSO)
+    </button>
+    <p id="sso-unavailable" class="sso-note">University single sign-on is not configured yet.</p>
   </form>
 
   <div class="auth-links">
-    New student at Lumora?
-    <a routerLink="/register" class="auth-link">Create a student account</a>
+    New student at the university?
+    <a routerLink="/register" class="auth-link">Register an account</a>
   </div>
+
 </app-auth-shell>

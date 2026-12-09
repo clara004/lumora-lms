@@ -1,5 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { Auth, User, UserCredential } from '@angular/fire/auth';
+import {
+  Auth,
+  User,
+  UserCredential,
+  browserLocalPersistence,
+  browserSessionPersistence,
+} from '@angular/fire/auth';
 
 import {
   AuthService,
@@ -34,6 +40,8 @@ describe('AuthService', () => {
       } as UserCredential),
       signOut: vi.fn().mockResolvedValue(undefined),
       sendEmailVerification: vi.fn().mockResolvedValue(undefined),
+      sendPasswordResetEmail: vi.fn().mockResolvedValue(undefined),
+      setPersistence: vi.fn().mockResolvedValue(undefined),
       updateProfile: vi.fn().mockResolvedValue(undefined),
       reload: vi.fn().mockResolvedValue(undefined),
       getIdToken: vi.fn().mockResolvedValue('fresh-token'),
@@ -98,6 +106,74 @@ describe('AuthService', () => {
     expect(gateway.reload).toHaveBeenCalledWith(mockAuth.currentUser);
     expect(gateway.getIdToken).toHaveBeenCalledWith(mockAuth.currentUser, true);
     expect(reloaded).toBe(mockAuth.currentUser);
+  });
+
+  it('uses local persistence when credentials should be remembered', async () => {
+    await service.signInWithEmail('student@example.com', 'Password123!', true);
+
+    expect(gateway.setPersistence).toHaveBeenCalledWith(
+      mockAuth as unknown as Auth,
+      browserLocalPersistence
+    );
+    expect(vi.mocked(gateway.setPersistence).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(gateway.signInWithEmailAndPassword).mock.invocationCallOrder[0]
+    );
+  });
+
+  it('uses session persistence when remember credentials is unchecked', async () => {
+    await service.signInWithEmail('student@example.com', 'Password123!', false);
+
+    expect(gateway.setPersistence).toHaveBeenCalledWith(
+      mockAuth as unknown as Auth,
+      browserSessionPersistence
+    );
+  });
+
+  it('uses local persistence by default for existing sign-in callers', async () => {
+    await service.signInWithEmail('student@example.com', 'Password123!');
+
+    expect(gateway.setPersistence).toHaveBeenCalledWith(
+      mockAuth as unknown as Auth,
+      browserLocalPersistence
+    );
+  });
+
+  it('does not attempt sign-in when the selected persistence cannot be set', async () => {
+    vi.mocked(gateway.setPersistence).mockRejectedValueOnce(new Error('storage unavailable'));
+
+    await expect(
+      service.signInWithEmail('student@example.com', 'Password123!', false)
+    ).rejects.toThrow('storage unavailable');
+    expect(gateway.signInWithEmailAndPassword).not.toHaveBeenCalled();
+  });
+
+  it('sends a password reset link to the normalized email address', async () => {
+    await service.sendPasswordReset(' student@example.com ');
+
+    expect(gateway.sendPasswordResetEmail).toHaveBeenCalledWith(
+      mockAuth as unknown as Auth,
+      'student@example.com'
+    );
+  });
+
+  it('does not send a password reset for a blank email', async () => {
+    await expect(service.sendPasswordReset('  ')).rejects.toThrow(/email address/);
+    expect(gateway.sendPasswordResetEmail).not.toHaveBeenCalled();
+  });
+
+  it('propagates Firebase password reset errors for the UI to handle', async () => {
+    const error = { code: 'auth/too-many-requests' };
+    vi.mocked(gateway.sendPasswordResetEmail).mockRejectedValueOnce(error);
+
+    await expect(service.sendPasswordReset('student@example.com')).rejects.toBe(error);
+  });
+
+  it('does not expose account existence or status in password-reset errors', () => {
+    expect(service.mapPasswordResetError({ code: 'auth/user-not-found' })).toBeNull();
+    expect(service.mapPasswordResetError({ code: 'auth/user-disabled' })).toBeNull();
+    expect(service.mapPasswordResetError({ code: 'auth/network-request-failed' })).toContain(
+      'Network error'
+    );
   });
 
   it('maps Firebase Auth error codes to user-friendly messages', () => {

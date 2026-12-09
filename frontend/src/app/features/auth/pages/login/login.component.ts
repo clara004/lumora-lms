@@ -23,10 +23,13 @@ export class LoginComponent {
   readonly showPassword = signal(false);
   readonly isSubmitting = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly infoMessage = signal<string | null>(null);
+  readonly isSendingReset = signal(false);
 
   readonly form = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required]],
+    rememberCredentials: [true],
   });
 
   togglePasswordVisibility(): void {
@@ -45,13 +48,14 @@ export class LoginComponent {
     }
 
     this.errorMessage.set(null);
+    this.infoMessage.set(null);
     this.isSubmitting.set(true);
 
-    const { email, password } = this.form.getRawValue();
+    const { email, password, rememberCredentials } = this.form.getRawValue();
     const preferredRedirect = this.route.snapshot.queryParamMap.get('redirect');
 
     try {
-      await this.authService.signInWithEmail(email, password);
+      await this.authService.signInWithEmail(email, password, rememberCredentials);
 
       const resolution = await this.authFlow.resolveCurrentAccountState({
         reloadUser: true,
@@ -81,6 +85,33 @@ export class LoginComponent {
       this.errorMessage.set(this.authService.mapAuthError(error));
     } finally {
       this.isSubmitting.set(false);
+    }
+  }
+
+  async onForgotPassword(): Promise<void> {
+    const email = this.form.controls.email.value.trim();
+    if (!email || this.form.controls.email.invalid) {
+      this.form.controls.email.markAsTouched();
+      this.errorMessage.set('Enter a valid university email address to reset your password.');
+      this.infoMessage.set(null);
+      return;
+    }
+
+    this.errorMessage.set(null);
+    this.infoMessage.set(null);
+    this.isSendingReset.set(true);
+    try {
+      await this.authService.sendPasswordReset(email);
+      this.infoMessage.set('If an account exists for this email, a password reset link has been sent.');
+    } catch (error) {
+      const message = this.authService.mapPasswordResetError(error);
+      if (message) {
+        this.errorMessage.set(message);
+      } else {
+        this.infoMessage.set('If an account exists for this email, a password reset link has been sent.');
+      }
+    } finally {
+      this.isSendingReset.set(false);
     }
   }
 }

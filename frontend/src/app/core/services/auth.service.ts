@@ -3,10 +3,14 @@ import {
   Auth,
   User,
   authState,
+  browserLocalPersistence,
+  browserSessionPersistence,
   createUserWithEmailAndPassword,
   getIdToken,
   reload,
   sendEmailVerification,
+  sendPasswordResetEmail,
+  setPersistence,
   signInWithEmailAndPassword,
   signOut,
   updateProfile,
@@ -18,6 +22,8 @@ export interface FirebaseAuthGateway {
   signInWithEmailAndPassword: typeof signInWithEmailAndPassword;
   signOut: typeof signOut;
   sendEmailVerification: typeof sendEmailVerification;
+  sendPasswordResetEmail: typeof sendPasswordResetEmail;
+  setPersistence: typeof setPersistence;
   updateProfile: typeof updateProfile;
   reload: typeof reload;
   getIdToken: typeof getIdToken;
@@ -32,6 +38,8 @@ export const FIREBASE_AUTH_GATEWAY = new InjectionToken<FirebaseAuthGateway>(
       signInWithEmailAndPassword,
       signOut,
       sendEmailVerification,
+      sendPasswordResetEmail,
+      setPersistence,
       updateProfile,
       reload,
       getIdToken,
@@ -108,13 +116,29 @@ export class AuthService {
     };
   }
 
-  async signInWithEmail(email: string, password: string): Promise<User> {
+  async signInWithEmail(
+    email: string,
+    password: string,
+    rememberCredentials = true
+  ): Promise<User> {
+    await this.gateway.setPersistence(
+      this.auth,
+      rememberCredentials ? browserLocalPersistence : browserSessionPersistence
+    );
     const credential = await this.gateway.signInWithEmailAndPassword(
       this.auth,
       email.trim(),
       password
     );
     return credential.user;
+  }
+
+  async sendPasswordReset(email: string): Promise<void> {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      throw new Error('Enter your university email address first.');
+    }
+    await this.gateway.sendPasswordResetEmail(this.auth, trimmedEmail);
   }
 
   async signOut(): Promise<void> {
@@ -179,6 +203,16 @@ export class AuthService {
         }
         return 'Authentication failed. Please try again.';
     }
+  }
+
+  mapPasswordResetError(error: unknown): string | null {
+    const code = this.extractErrorCode(error);
+    if (code === 'auth/user-not-found' || code === 'auth/user-disabled') {
+      // Keep the response indistinguishable from a successful request so the
+      // reset screen does not disclose whether an account exists or is active.
+      return null;
+    }
+    return this.mapAuthError(error);
   }
 
   private extractErrorCode(error: unknown): string | null {

@@ -117,6 +117,26 @@ describe('AuthFlowService', () => {
     expect(safe.kind === 'profile-ready' && safe.targetRoute).toBe('/instructor');
   });
 
+  it('routes approved accounts to the home page for each supported role', async () => {
+    const user = { uid: 'u1', emailVerified: true } as User;
+    authServiceMock.waitForAuthReady.mockResolvedValue(user);
+
+    for (const [role, expectedRoute] of [
+      ['student', '/student'],
+      ['instructor', '/instructor'],
+      ['admin', '/admin'],
+    ] as const) {
+      profileServiceMock.getUserProfile.mockResolvedValue(
+        makeProfile({ role, status: 'approved' })
+      );
+      const resolution = await service.resolveCurrentAccountState();
+      expect(resolution.kind).toBe('profile-ready');
+      if (resolution.kind === 'profile-ready') {
+        expect(resolution.targetRoute).toBe(expectedRoute);
+      }
+    }
+  });
+
   it('prevents pending profile creation when emailVerified is false', async () => {
     authServiceMock.reloadCurrentUser.mockResolvedValue({
       uid: 'u1',

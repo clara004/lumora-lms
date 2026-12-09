@@ -1,1 +1,74 @@
 /* Uses shared Lumora auth styles in src/styles.scss */
+.auth-title,
+.auth-subtitle {
+  text-align: center;
+}
+
+.auth-title {
+  margin: 0 0 8px;
+  color: var(--color-primary);
+  font-size: 24px;
+  letter-spacing: -0.5px;
+}
+
+.auth-subtitle {
+  margin: 0 0 24px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.form-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.text-button {
+  padding: 0;
+  color: var(--color-secondary);
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+}
+
+.text-button:disabled {
+  cursor: wait;
+}
+
+.remember-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -2px 0 2px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.remember-row input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.sso-button {
+  margin-top: 12px;
+}
+
+.sso-note {
+  margin: -6px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  text-align: center;
+}
+
+.auth-links {
+  margin-top: 18px;
+}
+
+@media (max-width: 560px) {
+  .auth-title {
+    font-size: 22px;
+  }
+}

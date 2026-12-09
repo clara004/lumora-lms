@@ -1,9 +1,9 @@
 @if (linkTo(); as destination) {
-  <a [routerLink]="destination" class="brand" [class.brand--compact]="compact()" [attr.aria-label]="ariaLabel()">
+  <a [routerLink]="destination" class="brand" [class.brand--compact]="compact()" [class.brand--mark-only]="markOnly()" [class.brand--plain]="plain()" [attr.aria-label]="ariaLabel()">
     <div class="brand-icon" aria-hidden="true">
       <svg
-        width="22"
-        height="22"
+        [attr.width]="markOnly() ? 38 : 22"
+        [attr.height]="markOnly() ? 38 : 22"
         viewBox="0 0 24 24"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
@@ -17,14 +17,14 @@
         />
       </svg>
     </div>
-    <span>Lumora</span>
+    @if (!markOnly()) { <span>Lumora</span> }
   </a>
 } @else {
-  <div class="brand" [class.brand--compact]="compact()">
+  <div class="brand" [class.brand--compact]="compact()" [class.brand--mark-only]="markOnly()" [class.brand--plain]="plain()">
     <div class="brand-icon" aria-hidden="true">
       <svg
-        width="22"
-        height="22"
+        [attr.width]="markOnly() ? 38 : 22"
+        [attr.height]="markOnly() ? 38 : 22"
         viewBox="0 0 24 24"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
@@ -38,6 +38,6 @@
         />
       </svg>
     </div>
-    <span>Lumora</span>
+    @if (!markOnly()) { <span>Lumora</span> }
   </div>
 }

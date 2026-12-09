@@ -28,3 +28,15 @@
   height: 34px;
   border-radius: 9px;
 }
+
+.brand--plain .brand-icon,
+.brand--mark-only .brand-icon {
+  color: var(--color-primary);
+  background: transparent;
+  border-radius: 0;
+}
+
+.brand--mark-only .brand-icon {
+  width: 54px;
+  height: 44px;
+}
