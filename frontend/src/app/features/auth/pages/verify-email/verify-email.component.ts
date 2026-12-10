@@ -158,7 +158,8 @@ export class VerifyEmailComponent implements OnInit {
       }
 
       const providedName = this.nameForm.controls.displayName.value.trim();
-      const effectiveName = providedName || user.displayName?.trim() || '';
+      const draft = await this.userProfileService.getStudentRegistrationDraft(user.uid);
+      const effectiveName = providedName || draft?.displayName || user.displayName?.trim() || '';
 
       if (!effectiveName) {
         this.needsDisplayName.set(true);

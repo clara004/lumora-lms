@@ -82,7 +82,7 @@
         id="filter-search"
         type="search"
         class="form-input"
-        placeholder="Name, email, or student number"
+        placeholder="Name, email, student ID, or student number"
         [ngModel]="searchQuery()"
         (ngModelChange)="searchQuery.set($event)"
       />
@@ -222,6 +222,16 @@
           <span class="info-label">Student number</span>
           <span class="info-value mono-text">{{ user.studentNumber ?? 'Not assigned' }}</span>
         </div>
+        @if (user.institutionalId) {
+          <div class="info-row">
+            <span class="info-label">Applicant student ID</span>
+            <span class="info-value mono-text">{{ user.institutionalId }}</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">ID review</span>
+            <span class="info-value">{{ user.institutionalIdVerified ? 'Reviewed' : 'Unverified' }}</span>
+          </div>
+        }
         <div class="info-row">
           <span class="info-label">Created</span>
           <span class="info-value">{{ user.createdAt.toDate() | date: 'medium' }}</span>
@@ -236,6 +246,24 @@
         <div class="confirm-panel" role="region" [attr.aria-label]="confirm.title">
           <h3 class="confirm-panel__title">{{ confirm.title }}</h3>
           <p class="confirm-panel__description">{{ confirm.description }}</p>
+
+          @if (confirm.type === 'approve' && confirm.user.institutionalId) {
+            <label class="id-review-confirmation">
+              <input
+                type="checkbox"
+                [checked]="institutionalIdReviewConfirmed()"
+                (change)="institutionalIdReviewConfirmed.set($any($event.target).checked); idReviewError.set(null); actionError.set(null)"
+              />
+              <span>
+                I reviewed applicant student ID
+                <strong class="mono-text">{{ confirm.user.institutionalId }}</strong>
+                against university records.
+              </span>
+            </label>
+            @if (idReviewError(); as idErr) {
+              <span class="field-error confirm-panel__id-error">{{ idErr }}</span>
+            }
+          }
 
           @if (confirm.type !== 'approve') {
             <div class="form-field confirm-panel__field">

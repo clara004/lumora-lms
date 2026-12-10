@@ -93,15 +93,24 @@ export class AuthFlowService {
     }
 
     const displayName = (displayNameOverride ?? user.displayName ?? '').trim();
-    if (!displayName) {
+    const registrationDraft = await this.userProfileService.getStudentRegistrationDraft(
+      user.uid
+    );
+    if (registrationDraft && registrationDraft.email !== user.email) {
+      throw new Error('Registration email does not match the verified account.');
+    }
+    const finalDisplayName = registrationDraft?.displayName ?? displayName;
+    if (!finalDisplayName) {
       throw new Error('Please provide your full name to finish setting up your student profile.');
     }
 
     return this.userProfileService.createPendingStudentProfile({
       uid: user.uid,
       email: user.email,
-      displayName,
-    });
+      displayName: finalDisplayName,
+      institutionalId: registrationDraft?.institutionalId ?? null,
+      registrationPolicyAcceptedAt: registrationDraft?.policyAcceptedAt ?? null,
+    }, registrationDraft);
   }
 
   sanitizeInternalRedirect(redirectUrl: string | null | undefined): string | null {

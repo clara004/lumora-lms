@@ -21,6 +21,19 @@ service cloud.firestore {
       return /databases/$(database)/documents/users/$(uid);
     }
 
+    function studentRegistrationDraftPath(uid) {
+      return /databases/$(database)/documents/registrationDrafts/$(uid);
+    }
+
+    function hasMatchingStudentRegistrationDraft(uid) {
+      return exists(studentRegistrationDraftPath(uid))
+        && get(studentRegistrationDraftPath(uid)).data.uid == uid
+        && get(studentRegistrationDraftPath(uid)).data.email == request.resource.data.email
+        && get(studentRegistrationDraftPath(uid)).data.displayName == request.resource.data.displayName
+        && get(studentRegistrationDraftPath(uid)).data.institutionalId == request.resource.data.institutionalId
+        && get(studentRegistrationDraftPath(uid)).data.policyAcceptedAt == request.resource.data.registrationPolicyAcceptedAt;
+    }
+
     function hasApprovedRole(role) {
       return hasVerifiedEmail()
         && exists(userProfilePath(request.auth.uid))
@@ -269,6 +282,11 @@ service cloud.firestore {
           'role',
           'status',
           'studentNumber',
+          'institutionalId',
+          'institutionalIdVerified',
+          'institutionalIdVerifiedAt',
+          'institutionalIdVerifiedBy',
+          'registrationPolicyAcceptedAt',
           'createdAt',
           'updatedAt'
         ])
@@ -279,6 +297,11 @@ service cloud.firestore {
           'role',
           'status',
           'studentNumber',
+          'institutionalId',
+          'institutionalIdVerified',
+          'institutionalIdVerifiedAt',
+          'institutionalIdVerifiedBy',
+          'registrationPolicyAcceptedAt',
           'createdAt',
           'updatedAt'
         ])
@@ -288,6 +311,20 @@ service cloud.firestore {
         && request.resource.data.role == 'student'
         && request.resource.data.status == 'pending'
         && request.resource.data.studentNumber == null
+        && request.resource.data.institutionalIdVerified == false
+        && request.resource.data.institutionalIdVerifiedAt == null
+        && request.resource.data.institutionalIdVerifiedBy == null
+        && (
+          (
+            request.resource.data.institutionalId == null
+            && request.resource.data.registrationPolicyAcceptedAt == null
+          )
+          || (
+            validNonEmptyString(request.resource.data.institutionalId, 100)
+            && request.resource.data.registrationPolicyAcceptedAt is timestamp
+            && hasMatchingStudentRegistrationDraft(uid)
+          )
+        )
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
@@ -304,6 +341,79 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
 
       allow delete: if false;
+    }
+
+
+    // Applicants can save only their own identity claim before a profile exists.
+    // These records never contain role, status, or admin-assigned studentNumber fields.
+    match /registrationDrafts/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && !exists(userProfilePath(uid))
+        && request.resource.data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'institutionalId',
+          'policyAcceptedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'institutionalId',
+          'policyAcceptedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && validNonEmptyString(request.resource.data.displayName, 100)
+        && validNonEmptyString(request.resource.data.institutionalId, 100)
+        && request.resource.data.policyAcceptedAt == request.time
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && request.auth.uid == uid
+        && !exists(userProfilePath(uid))
+        && request.resource.data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'institutionalId',
+          'policyAcceptedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'institutionalId',
+          'policyAcceptedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.policyAcceptedAt == resource.data.policyAcceptedAt
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['displayName', 'institutionalId', 'updatedAt'])
+        && validNonEmptyString(request.resource.data.displayName, 100)
+        && validNonEmptyString(request.resource.data.institutionalId, 100)
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isSignedIn()
+        && request.auth.uid == uid
+        && hasVerifiedEmail()
+        && existsAfter(userProfilePath(uid));
     }
 
 

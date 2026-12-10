@@ -22,6 +22,11 @@ export interface TargetUidInput {
   targetUid: string;
 }
 
+export interface ApproveStudentInput {
+  targetUid: string;
+  institutionalIdReviewed?: boolean;
+}
+
 export interface TargetWithOptionalReasonInput {
   targetUid: string;
   reason?: string;

@@ -18,6 +18,13 @@
   background: var(--color-background);
 }
 
+.auth-page--registration {
+  position: relative;
+  min-height: 100svh;
+  padding: 80px 24px 72px;
+  background: var(--color-background);
+}
+
 .auth-page-brand {
   position: absolute;
   top: 24px;
@@ -43,6 +50,13 @@
   max-width: 428px;
   padding: 40px;
   border-radius: 12px;
+}
+
+.auth-card--registration {
+  max-width: 720px;
+  padding: 34px 42px 28px;
+  border-radius: 9px;
+  box-shadow: 0 2px 8px rgba(25, 54, 91, 0.035);
 }
 
 .auth-brand-header {
@@ -97,9 +111,17 @@
   }
 
   .auth-page--login {
+    flex-direction: column;
     align-items: center;
     justify-content: center;
     padding: 76px 16px 84px;
+  }
+
+  .auth-page--registration {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 72px 12px 18px;
   }
 
   .auth-page-brand {
@@ -109,6 +131,10 @@
 
   .auth-card--login {
     padding: 30px 22px;
+  }
+
+  .auth-card--registration {
+    padding: 26px 18px 22px;
   }
 
   .auth-page-footer {

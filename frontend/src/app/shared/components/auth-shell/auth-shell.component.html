@@ -1,34 +1,58 @@
-<main class="auth-page" [class.auth-page--login]="variant() === 'login'">
-  @if (variant() === 'login') {
-    <header class="auth-page-brand"><app-brand-logo [plain]="true" /></header>
-  }
-
-  <section class="auth-card" [class.auth-card--wide]="maxWidth() === 'wide'" [class.auth-card--login]="variant() === 'login'">
-    <header class="auth-brand-header" [class.auth-brand-header--login]="variant() === 'login'">
-      @if (variant() === 'login') {
-        <app-brand-logo [linkTo]="null" [markOnly]="true" ariaLabel="Lumora" />
+<main
+  class="auth-page"
+  [class.auth-page--login]="variant() === 'login'"
+  [class.auth-page--registration]="variant() === 'registration'"
+>
+  @if (variant() === 'login' || variant() === 'registration') {
+    <header class="auth-page-brand">
+      @if (variant() === 'registration') {
+        <app-brand-logo [plain]="true" [markOnly]="true" ariaLabel="Lumora" />
       } @else {
-        <app-brand-logo />
+        <app-brand-logo [plain]="true" />
       }
     </header>
+  }
+
+  <section
+    class="auth-card"
+    [class.auth-card--wide]="maxWidth() === 'wide'"
+    [class.auth-card--login]="variant() === 'login'"
+    [class.auth-card--registration]="variant() === 'registration'"
+  >
+    @if (variant() !== 'registration') {
+      <header class="auth-brand-header" [class.auth-brand-header--login]="variant() === 'login'">
+        @if (variant() === 'login') {
+          <app-brand-logo [linkTo]="null" [markOnly]="true" ariaLabel="Lumora" />
+        } @else {
+          <app-brand-logo />
+        }
+      </header>
+    }
 
     <div class="auth-card-body">
       <ng-content />
     </div>
 
-    @if (variant() !== 'login') {
+    @if (variant() === 'default') {
       <footer class="auth-footer">
         Lumora LMS <span>•</span> Built for better learning
       </footer>
     }
   </section>
 
-  @if (variant() === 'login') {
+  @if (variant() === 'login' || variant() === 'registration') {
     <footer class="auth-page-footer">
-      <span>Authentication powered by Firebase.</span>
-      <nav class="auth-page-footer__links" aria-label="Legal and accessibility information">
-        <span>Privacy Policy</span><span>Terms of Service</span><span>Accessibility</span>
-      </nav>
+      @if (variant() === 'login') {
+        <span>Authentication powered by Firebase.</span>
+        <nav class="auth-page-footer__links" aria-label="Legal and accessibility information">
+          <span>Privacy Policy</span><span>Terms of Service</span><span>Accessibility</span>
+        </nav>
+      } @else {
+        <span>© 2025 Lumora LMS.</span>
+        <nav class="auth-page-footer__links" aria-label="Support and policy information">
+          <span>University Registrar</span><span>IT Helpdesk</span><span>Honor Code</span>
+        </nav>
+      }
     </footer>
   }
 </main>

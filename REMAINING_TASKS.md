@@ -1,3 +1,49 @@
+# Remaining tasks — current status
+
+# Current task status — 10 December 2026
+
+> This update supersedes older status labels and test counts below. The existing roadmap is intentionally retained; items not explicitly marked complete remain open and should be confirmed against college requirements.
+
+## Completed in the current pass
+
+- [x] Inspect the existing workspace and preserve existing changes.
+- [x] Update student registration, authentication shell, email verification, and account recovery flows.
+- [x] Enforce administrator institutional-ID review in both the UI and backend approval handler.
+- [x] Expand Angular, Cloud Functions, and Firestore security-rules tests.
+- [x] Run frontend/backend tests, builds, lint, Firestore Emulator rules tests, and diff checks.
+- [ ] Finish documentation review, college handover, and Git publication.
+
+## Latest test results
+
+- Angular: 92 tests passed; production build passed.
+- Cloud Functions: 17 tests passed; build and lint passed.
+- Firestore rules: 101 tests passed, 0 failed, using the local emulator.
+- Angular build warnings remain: initial bundle 858.26 kB versus 500 kB warning budget; registration SCSS 4.63 kB versus 4 kB warning budget.
+- Functions declare Node 22; the local environment used Node 24.13.1.
+- Firestore test dependency installation reported 4 high-severity npm audit findings. Review separately; do not apply automatic fixes without assessment.
+
+## Important implementation notes
+
+- Applicant institutional ID is distinct from the system-assigned `studentNumber`.
+- Admin confirmation records the administrator's attestation; it is not automated university verification.
+- Firestore rules were tested locally, not deployed to production.
+- Live Firebase email delivery and full browser end-to-end testing have not been confirmed.
+
+## Remaining work — confirm priorities with the college
+
+The broader LMS roadmap remains open unless already implemented elsewhere in the repository. Confirm scope and priority with the college before starting:
+
+- [ ] Student course discovery/details, enrollment, learning materials, assignments, submissions, progress, and grades.
+- [ ] Instructor assigned-course management, materials, assignment creation, submission review, grading, and progress tracking.
+- [ ] Admin course and enrollment management, user lifecycle/roles, and reporting beyond the current student approval flow.
+- [ ] Confirm the storage provider and reconcile any Supabase references with the current Firebase implementation.
+- [ ] Validate environment configuration, deployment setup, and production security rules.
+- [ ] Perform manual browser acceptance testing with Student, Instructor, and Admin accounts.
+- [ ] Verify real email verification and password-reset delivery using approved test accounts.
+- [ ] Run end-to-end tests against the agreed staging environment.
+
+Do not treat this list as final college-approved scope. Obtain confirmation of required roles, screens, workflows, integrations, and acceptance criteria.
+
 # Lumora LMS Remaining Tasks
 
 Updated: 2026-12-10
@@ -10,13 +56,16 @@ Work is delivered in Figma-first vertical slices. A feature is complete only whe
 - [x] **Sign-in verification** — `npm ci --no-audit --no-fund` succeeded after retrying with network access; no dependency manifests changed. Full Angular suite: 14 files and 72 tests passed. Production build succeeded with a 979.24 kB initial bundle against a 500 kB budget (479.24 kB warning).
 - [ ] Verify actual password reset email delivery using a configured Firebase Auth emulator or approved test project; current tests verify SDK call wiring and response handling only.
 
-## Recommended next feature (not started)
+## Student Registration (Figma Screen 2, `3:162`) — in progress, implementation pending data decision
 
-- [ ] **Student registration (Figma Screen 2, `3:162`)** — next in the supplied Figma sequence: map required identity fields and policy acknowledgment to the official student registration requirement, inspect and reuse current registration/auth flow, then implement the UI and backend/profile behavior together. Follow with Pending Approval (Screen 3, `3:2`).
+- [ ] Resolve the Figma student ID versus the admin-assigned `studentNumber` conflict. Recommended: preserve `studentNumber` assignment at approval and add a separate applicant-claimed institutional ID, stored in an owner-restricted draft until email verification and shown as unverified for registrar review. Confirm this schema/rules extension before implementation.
+- [ ] Implement Figma registration fields and controls, validation, Firebase account creation, safe persistence through email verification, pending profile creation, error handling, and tests once the data decision is confirmed.
+- [ ] Verify whether the university domain and student-ID format/uniqueness rules exist in an authoritative requirement; do not invent these checks.
+- Figma context and screenshot tools are over the file's Starter-plan call limit. The supplied Screen 2 screenshot is available for implementation; no code changes have been made for registration in this task yet.
 
 ## In progress
 
-- No next feature has been started; sign-in stabilization is complete pending the external email-delivery check above.
+- Registration is the active feature. Pending Approval has not been started.
 
 ## P0 — Learning data and permissions
 

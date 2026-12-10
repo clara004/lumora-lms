@@ -102,6 +102,29 @@
   background: var(--color-background);
 }
 
+.id-review-confirmation {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 12px 0 16px;
+  color: var(--color-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.id-review-confirmation input {
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+  margin: 1px 0 0;
+  accent-color: var(--color-primary);
+}
+
+.confirm-panel__id-error {
+  display: block;
+  margin: -8px 0 14px;
+}
+
 .confirm-panel__title {
   margin: 0 0 6px;
   color: var(--color-primary);

@@ -58,9 +58,11 @@ test('approveStudent initializes counter, assigns LM-YYYY-00001, updates status,
     role: 'student',
     status: 'pending',
     studentNumber: null,
+    institutionalId: 'STU-2026-1001',
+    institutionalIdVerified: false,
   });
 
-  const result = await service.approveStudent(ADMIN_ACTOR, 'student-1');
+  const result = await service.approveStudent(ADMIN_ACTOR, 'student-1', true);
 
   assert.equal(result.ok, true);
   assert.equal(result.status, 'approved');
@@ -69,6 +71,9 @@ test('approveStudent initializes counter, assigns LM-YYYY-00001, updates status,
   const updated = db.read('users/student-1');
   assert.equal(updated?.['status'], 'approved');
   assert.equal(updated?.['studentNumber'], 'LM-2026-00001');
+  assert.equal(updated?.['institutionalIdVerified'], true);
+  assert.equal(updated?.['institutionalIdVerifiedBy'], ADMIN_ACTOR.uid);
+  assert.ok(updated?.['institutionalIdVerifiedAt']);
 
   const counter = db.read(STUDENT_NUMBERS_COUNTER_PATH);
   assert.equal(counter?.['year'], 2026);
@@ -83,6 +88,40 @@ test('approveStudent initializes counter, assigns LM-YYYY-00001, updates status,
   assert.equal(logs[0].data['previousStatus'], 'pending');
   assert.equal(logs[0].data['newStatus'], 'approved');
   assert.equal(logs[0].data['assignedStudentNumber'], 'LM-2026-00001');
+});
+
+test('approveStudent requires explicit institutional ID review confirmation when institutionalId is present', async () => {
+  const { db, service } = setupTestService(2026);
+  db.seed('users/student-with-id', {
+    uid: 'student-with-id',
+    email: 'student-with-id@example.com',
+    displayName: 'Student With ID',
+    role: 'student',
+    status: 'pending',
+    studentNumber: null,
+    institutionalId: 'STU-2026-4455',
+    institutionalIdVerified: false,
+  });
+
+  await assert.rejects(
+    () => service.approveStudent(ADMIN_ACTOR, 'student-with-id'),
+    (err: unknown) => err instanceof HttpsError && err.code === 'failed-precondition'
+  );
+
+  await assert.rejects(
+    () => service.approveStudent(ADMIN_ACTOR, 'student-with-id', false),
+    (err: unknown) => err instanceof HttpsError && err.code === 'failed-precondition'
+  );
+
+  await assert.rejects(
+    () => service.approveStudent(ADMIN_ACTOR, 'student-with-id', 'yes'),
+    (err: unknown) => err instanceof HttpsError && err.code === 'invalid-argument'
+  );
+
+  assert.equal(db.read('users/student-with-id')?.['status'], 'pending');
+  assert.equal(db.read('users/student-with-id')?.['institutionalIdVerified'], false);
+  assert.equal(db.listPrefix(ADMIN_AUDIT_LOGS_COLLECTION).length, 0);
+  assert.equal(db.read(STUDENT_NUMBERS_COUNTER_PATH), undefined);
 });
 
 test('concurrent approveStudent requests allocate unique sequential student numbers and reset on year change', async () => {

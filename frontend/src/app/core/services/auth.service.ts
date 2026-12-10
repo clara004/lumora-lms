@@ -6,6 +6,7 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
   createUserWithEmailAndPassword,
+  deleteUser,
   getIdToken,
   reload,
   sendEmailVerification,
@@ -19,6 +20,7 @@ import { Observable, shareReplay } from 'rxjs';
 
 export interface FirebaseAuthGateway {
   createUserWithEmailAndPassword: typeof createUserWithEmailAndPassword;
+  deleteUser: typeof deleteUser;
   signInWithEmailAndPassword: typeof signInWithEmailAndPassword;
   signOut: typeof signOut;
   sendEmailVerification: typeof sendEmailVerification;
@@ -35,6 +37,7 @@ export const FIREBASE_AUTH_GATEWAY = new InjectionToken<FirebaseAuthGateway>(
     providedIn: 'root',
     factory: () => ({
       createUserWithEmailAndPassword,
+      deleteUser,
       signInWithEmailAndPassword,
       signOut,
       sendEmailVerification,
@@ -82,9 +85,21 @@ export class AuthService {
     password: string,
     displayName: string
   ): Promise<{ user: User; verificationSent: boolean }> {
+    const user = await this.createAccountWithEmail(email, password, displayName);
+    const verificationSent = await this.sendVerificationEmailTo(user);
+
+    return {
+      user,
+      verificationSent,
+    };
+  }
+
+  async createAccountWithEmail(email: string, password: string, displayName: string): Promise<User> {
     const trimmedEmail = email.trim();
     const trimmedName = displayName.trim();
-
+    if (!trimmedEmail) {
+      throw new Error('Email address is required.');
+    }
     if (!trimmedName || trimmedName.length > 100) {
       throw new Error('Display name must be between 1 and 100 characters.');
     }
@@ -94,26 +109,28 @@ export class AuthService {
       trimmedEmail,
       password
     );
-
     try {
-      await this.gateway.updateProfile(credential.user, {
-        displayName: trimmedName,
-      });
+      await this.gateway.updateProfile(credential.user, { displayName: trimmedName });
     } catch {
-      // Non-fatal: the verification page can still collect or confirm displayName if needed.
+      // The verified profile setup can still use the name saved in the registration draft.
     }
+    return credential.user;
+  }
 
-    let verificationSent = true;
+  async sendVerificationEmailTo(user: User): Promise<boolean> {
     try {
-      await this.gateway.sendEmailVerification(credential.user);
+      await this.gateway.sendEmailVerification(user);
+      return true;
     } catch {
-      verificationSent = false;
+      return false;
     }
+  }
 
-    return {
-      user: credential.user,
-      verificationSent,
-    };
+  async deleteCurrentAccount(user: User): Promise<void> {
+    if (this.auth.currentUser?.uid !== user.uid) {
+      throw new Error('The account created for this registration is no longer active.');
+    }
+    await this.gateway.deleteUser(user);
   }
 
   async signInWithEmail(

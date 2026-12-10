@@ -35,6 +35,7 @@ describe('AuthService', () => {
       createUserWithEmailAndPassword: vi.fn().mockResolvedValue({
         user: fakeUser,
       } as UserCredential),
+      deleteUser: vi.fn().mockResolvedValue(undefined),
       signInWithEmailAndPassword: vi.fn().mockResolvedValue({
         user: fakeUser,
       } as UserCredential),
@@ -90,6 +91,35 @@ describe('AuthService', () => {
 
     expect(result.user.uid).toBe('user-1');
     expect(result.verificationSent).toBe(false);
+  });
+
+  it('creates an Auth account without sending verification before registration data is saved', async () => {
+    const user = await service.createAccountWithEmail(
+      ' student@example.com ',
+      'Password123!',
+      ' Jane Doe '
+    );
+
+    expect(user.uid).toBe('user-1');
+    expect(gateway.updateProfile).toHaveBeenCalledWith(user, { displayName: 'Jane Doe' });
+    expect(gateway.sendEmailVerification).not.toHaveBeenCalled();
+  });
+
+  it('deletes only the current Auth account when registration draft persistence fails', async () => {
+    const user = await service.createAccountWithEmail(
+      'student@example.com',
+      'Password123!',
+      'Jane Doe'
+    );
+    await service.deleteCurrentAccount(user);
+    expect(gateway.deleteUser).toHaveBeenCalledWith(user);
+  });
+
+  it('does not delete an account other than the current registration account', async () => {
+    await expect(
+      service.deleteCurrentAccount({ uid: 'other-user' } as User)
+    ).rejects.toThrow(/no longer active/);
+    expect(gateway.deleteUser).not.toHaveBeenCalled();
   });
 
   it('rejects empty display name during registration', async () => {

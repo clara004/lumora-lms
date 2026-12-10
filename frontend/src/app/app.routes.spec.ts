@@ -26,7 +26,7 @@ describe('app.routes', () => {
     ]);
   });
 
-  it('protects guest, verification, status, and parent role shell routes with expected guards', () => {
+  it('protects guest, verification, status, and parent role shell routes with expected guards', async () => {
     const byPath = new Map(routes.map((route) => [route.path, route]));
 
     expect(byPath.get('login')?.canActivate).toEqual([guestGuard]);
@@ -47,7 +47,8 @@ describe('app.routes', () => {
 
     for (const rolePath of ['student', 'instructor', 'admin'] as const) {
       const route = byPath.get(rolePath);
-      expect(route?.component).toBe(DashboardShellComponent);
+      expect(route?.loadComponent).toBeDefined();
+      expect(await route?.loadComponent?.()).toBe(DashboardShellComponent);
       expect(route?.data).toEqual({ expectedRole: rolePath });
       expect(route?.canActivate?.slice(0, 3)).toEqual([
         authGuard,

@@ -116,6 +116,11 @@ function makePendingStudentFields(uid, email, displayName) {
     role: { stringValue: 'student' },
     status: { stringValue: 'pending' },
     studentNumber: { nullValue: null },
+    institutionalId: { nullValue: null },
+    institutionalIdVerified: { booleanValue: false },
+    institutionalIdVerifiedAt: { nullValue: null },
+    institutionalIdVerifiedBy: { nullValue: null },
+    registrationPolicyAcceptedAt: { nullValue: null },
   };
 }
 

@@ -60,6 +60,8 @@ export class AdminUsersComponent implements OnInit {
   readonly users = signal<UserProfile[]>([]);
   readonly selectedUser = signal<UserProfile | null>(null);
   readonly pendingConfirmation = signal<PendingAdminConfirmation | null>(null);
+  readonly institutionalIdReviewConfirmed = signal(false);
+  readonly idReviewError = signal<string | null>(null);
   readonly actionReason = signal<string>('');
   readonly reasonError = signal<string | null>(null);
 
@@ -82,6 +84,7 @@ export class AdminUsersComponent implements OnInit {
       (user) =>
         user.displayName.toLowerCase().includes(term) ||
         user.email.toLowerCase().includes(term) ||
+        (user.institutionalId?.toLowerCase().includes(term) ?? false) ||
         (user.studentNumber?.toLowerCase().includes(term) ?? false)
     );
   });
@@ -156,6 +159,8 @@ export class AdminUsersComponent implements OnInit {
     this.pendingConfirmation.set(null);
     this.actionError.set(null);
     this.reasonError.set(null);
+    this.idReviewError.set(null);
+    this.institutionalIdReviewConfirmed.set(false);
   }
 
   getRoleLabel(role: UserRole): string {
@@ -200,6 +205,8 @@ export class AdminUsersComponent implements OnInit {
     this.successMessage.set(null);
     this.actionReason.set('');
     this.reasonError.set(null);
+    this.idReviewError.set(null);
+    this.institutionalIdReviewConfirmed.set(false);
 
     switch (type) {
       case 'approve':
@@ -207,7 +214,9 @@ export class AdminUsersComponent implements OnInit {
           type,
           user,
           title: 'Approve Student Registration',
-          description: `Approving ${user.displayName || user.email} will allocate a unique student number and grant student portal access.`,
+          description: user.institutionalId
+            ? `Review the applicant's student ID against university records. Approval will mark that ID reviewed, allocate a unique student number, and grant student portal access.`
+            : `Approving ${user.displayName || user.email} will allocate a unique student number and grant student portal access. No institutional ID was supplied for review.`,
           confirmLabel: 'Confirm Approval',
           reasonRequired: false,
           isDestructive: false,
@@ -265,12 +274,25 @@ export class AdminUsersComponent implements OnInit {
       this.pendingConfirmation.set(null);
       this.actionReason.set('');
       this.reasonError.set(null);
+      this.idReviewError.set(null);
+      this.institutionalIdReviewConfirmed.set(false);
     }
   }
 
   async confirmAction(): Promise<void> {
     const pending = this.pendingConfirmation();
     if (!pending || this.isMutating()) {
+      return;
+    }
+
+    if (
+      pending.type === 'approve' &&
+      pending.user.institutionalId &&
+      !this.institutionalIdReviewConfirmed()
+    ) {
+      this.idReviewError.set(
+        'Confirm that you reviewed the institutional ID against university records.'
+      );
       return;
     }
 
@@ -285,6 +307,7 @@ export class AdminUsersComponent implements OnInit {
     }
 
     this.reasonError.set(null);
+    this.idReviewError.set(null);
     this.actionError.set(null);
     this.successMessage.set(null);
     this.isMutating.set(true);
@@ -293,9 +316,12 @@ export class AdminUsersComponent implements OnInit {
       let result;
       switch (pending.type) {
         case 'approve':
-          result = await this.adminUsersService.approveStudent(pending.user.uid);
+          result = await this.adminUsersService.approveStudent(
+            pending.user.uid,
+            Boolean(pending.user.institutionalId && this.institutionalIdReviewConfirmed())
+          );
           this.successMessage.set(
-            `Approved ${pending.user.displayName || pending.user.email} and assigned student number ${result.studentNumber}.`
+            `Approved ${pending.user.displayName || pending.user.email}${pending.user.institutionalId ? ', reviewed the institutional ID, and' : ' and'} assigned student number ${result.studentNumber}.`
           );
           break;
         case 'reject':
@@ -329,6 +355,7 @@ export class AdminUsersComponent implements OnInit {
 
       this.pendingConfirmation.set(null);
       this.actionReason.set('');
+      this.institutionalIdReviewConfirmed.set(false);
       await this.loadUsers();
     } catch (error) {
       this.actionError.set(this.adminUsersService.mapError(error));

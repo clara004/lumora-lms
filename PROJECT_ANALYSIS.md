@@ -1,3 +1,40 @@
+# Project analysis — current status
+
+# Current implementation status — 10 December 2026
+
+> This status update supersedes older progress counts and implementation notes elsewhere in this document. Historical analysis and the broader LMS roadmap below are retained for context.
+
+## Completed in the current development pass
+
+- Student registration now captures full name, university email, applicant institutional/student ID, fixed student role, password confirmation/strength feedback, and policy acknowledgement.
+- Registration data is saved as a restricted draft before email verification and transferred into a pending student profile after verification. Applicant institutional ID remains separate from the system-assigned `studentNumber`.
+- Email verification, account recovery, pending-account behavior, and shared authentication/dashboard shell flows were updated and covered by tests.
+- Admin student review displays the submitted institutional ID. Approval requires explicit review confirmation in the UI and is independently enforced by the Cloud Functions backend.
+- Firestore rules restrict registration-draft access and prevent applicants from setting privileged profile fields.
+- Selected Angular routes use lazy loading to reduce the initial bundle.
+- Angular, Cloud Functions, and Firestore security-rules tests were expanded.
+
+## Latest verification results
+
+| Check | Result |
+|---|---:|
+| Angular unit tests | 92 passed |
+| Angular production build | Passed |
+| Cloud Functions tests | 17 passed |
+| Cloud Functions build | Passed |
+| Cloud Functions lint | Passed |
+| Firestore Emulator rules tests | 101 passed, 0 failed |
+| `git diff --check` | Passed; line-ending warnings only |
+
+The Angular build reports non-blocking budget warnings: initial bundle 858.26 kB against a 500 kB warning budget, and registration SCSS 4.63 kB against a 4 kB warning budget. These warnings were not hidden by increasing budgets. Cloud Functions declare Node 22; the local environment used Node 24.13.1. Firestore test dependency installation reported 4 high-severity npm audit findings; review these separately and do not apply automatic fixes without assessing dependency changes.
+
+## Verification boundaries
+
+- Firestore rules were tested against the local emulator, not deployed production rules.
+- Live Firebase email delivery, production deployment, and a complete browser end-to-end journey have not been confirmed.
+- Admin confirmation records the administrator's attestation that the ID was checked against university records; it does not independently verify the ID with the university.
+- The current source changes must be reviewed in Git before committing.
+
 # Lumora LMS Project Analysis
 
 Updated: 2026-12-10
@@ -52,7 +89,7 @@ Figma is a development input. Each feature will be implemented from its frame, m
 | Figma frame | Role | Requirement coverage | Implementation state |
 |---|---|---|---|
 | Screen 1: Lumora Login (`3:76`) | Shared | HCI-G2; auth prerequisite | Figma-aligned sign-in UI and Firebase wiring implemented; verified by unit tests and production compilation |
-| Screen 2: Student Registration (`3:162`) | Student | LMS-S1 | Existing working registration; missing institutional fields and agreement UI |
+| Screen 2: Student Registration (`3:162`) | Student | LMS-S1 | Existing registration flow; Figma field/control alignment and identity data handling remain unresolved |
 | Screen 3: Pending Approval (`3:2`) | Student | LMS-S1 | Existing approval flow; needs visual alignment and richer review details |
 | Screen 4: Student Dashboard (`3:550`) | Student | LMS-S2/S4 | Generic account overview only |
 | Screen 5: Course Catalog (`3:1049`) | Student | LMS-S2; enrollment discovery | Placeholder route |
@@ -85,6 +122,14 @@ Existing tokens in `frontend/src/styles.scss` already match core Figma colors: n
 - Dependency installation: frontend declares `npm@11.8.0`; verification used Node `v24.13.1` and npm `11.8.0`. Initial sandbox `npm ci` failed with an npm internal exit-handler error; offline retry identified uncached locked package `zod-to-json-schema@3.25.2`, while the sandbox network attempt logged `ENOTFOUND registry.npmjs.org`. Retrying `npm ci --no-audit --no-fund` with network access succeeded (`added 567 packages`). `package.json` and `package-lock.json` were not changed.
 - Verification: full Angular suite passed: 14 test files, 72 tests. `npm run build` succeeded. The production bundle is 979.24 kB initial raw size and exceeds the configured 500 kB budget by 479.24 kB; this is a warning, not a compilation failure.
 - Limits: password reset SDK invocation, response mapping, and UI states are unit-tested, but actual email delivery was not verified against Firebase Auth or an Auth emulator. Firebase CLI/emulator connection is not configured in this checkout. No browser end-to-end sign-in against a live Firebase project was run.
+
+## Student registration design and data-model review
+
+- Figma Screen 2 visibly includes full name, university email, student ID, a fixed student/degrees-seeking role, password and confirmation, password-strength feedback, and an honor-code/acceptable-use/identity attestation checkbox. The role is descriptive, not a user-selectable role.
+- Current Auth flow creates a Firebase account and sends verification email; it intentionally delays the Firestore student profile until email is verified. The profile schema and `/users/{uid}` create rule require `role: student`, `status: pending`, and `studentNumber: null`. The trusted admin approval function assigns `studentNumber` later.
+- Conflict: the Figma student ID is applicant-supplied, while `studentNumber` is reserved for a backend-assigned number after approval. There is no separate institutional ID field, policy for its format/uniqueness, or unverified registration-draft collection. Adding the ID to the current profile would require a schema and rules change and cannot be done safely by treating it as `studentNumber`.
+- Recommended resolution before implementation: keep `studentNumber` administrator-assigned; treat the Figma ID as a separate applicant-claimed institutional ID, clearly marked for registrar review (not automatically verified); persist it in an owner-restricted registration draft until email verification, then copy it into the pending profile. Add no campus-domain or ID-format validation beyond required/non-empty and a conservative maximum until an official rule is provided. This needs explicit agreement because it adds a field and a new protected Firestore write path.
+- The Figma MCP could not return frame metadata or a fresh screenshot because this file has reached its Starter-plan call limit. The supplied Screen 2 screenshot is available and was used for the visual inventory. The referenced local requirements PDF is not present at its supplied path in this workspace, so the handover, project docs, rules, and screenshot are the available evidence for this conflict review.
 
 ## Known gaps and discrepancies
 

@@ -70,6 +70,12 @@ describe('AdminUsersService', () => {
       targetUid: 'student-1',
     });
 
+    await service.approveStudent('student-1', true);
+    expect(gateway.callFunction).toHaveBeenCalledWith('approveStudent', {
+      targetUid: 'student-1',
+      institutionalIdReviewed: true,
+    });
+
     await service.rejectStudent('student-1', '  Missing ID  ');
     expect(gateway.callFunction).toHaveBeenCalledWith('rejectStudent', {
       targetUid: 'student-1',

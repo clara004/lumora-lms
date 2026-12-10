@@ -40,6 +40,7 @@ interface ParsedTargetProfile {
   role: UserRole;
   status: UserStatus;
   studentNumber: string | null;
+  institutionalId: string | null;
 }
 
 export function validateTargetUid(raw: unknown): string {
@@ -127,9 +128,20 @@ export class UserAdminService {
 
   async approveStudent(
     actor: AuthenticatedAdminContext,
-    rawTargetUid: unknown
+    rawTargetUid: unknown,
+    rawInstitutionalIdReviewed?: unknown
   ): Promise<AdminUserMutationResult> {
     const targetUid = validateTargetUid(rawTargetUid);
+    if (
+      rawInstitutionalIdReviewed !== undefined &&
+      typeof rawInstitutionalIdReviewed !== 'boolean'
+    ) {
+      throw new HttpsError(
+        'invalid-argument',
+        'institutionalIdReviewed must be a boolean.'
+      );
+    }
+
     const targetRef = this.firestore.doc(`users/${targetUid}`);
     const counterRef = this.firestore.doc(STUDENT_NUMBERS_COUNTER_PATH);
     const auditRef = this.firestore.collection(ADMIN_AUDIT_LOGS_COLLECTION).doc();
@@ -154,6 +166,13 @@ export class UserAdminService {
         );
       }
 
+      if (target.institutionalId && rawInstitutionalIdReviewed !== true) {
+        throw new HttpsError(
+          'failed-precondition',
+          'Explicit institutional ID review confirmation is required before approving this student.'
+        );
+      }
+
       let studentNumber = target.studentNumber;
       if (!studentNumber) {
         const allocation = allocateStudentNumberInTransaction(
@@ -165,9 +184,18 @@ export class UserAdminService {
         studentNumber = allocation.studentNumber;
       }
 
+      const idVerified = Boolean(
+        target.institutionalId && rawInstitutionalIdReviewed === true
+      );
+
       tx.update(targetRef, {
         status: 'approved',
         studentNumber,
+        institutionalIdVerified: idVerified,
+        institutionalIdVerifiedAt: idVerified
+          ? FieldValue.serverTimestamp()
+          : null,
+        institutionalIdVerifiedBy: idVerified ? actor.uid : null,
         updatedAt: FieldValue.serverTimestamp(),
       });
 
@@ -453,6 +481,8 @@ export class UserAdminService {
       status,
       studentNumber:
         typeof data['studentNumber'] === 'string' ? data['studentNumber'] : null,
+      institutionalId:
+        typeof data['institutionalId'] === 'string' ? data['institutionalId'] : null,
     };
   }
 

@@ -5,7 +5,7 @@ import { FUNCTIONS_REGION } from '../config/firebase-admin';
 import { UserAdminService } from './user-admin.service';
 import {
   AdminUserMutationResult,
-  TargetUidInput,
+  ApproveStudentInput,
   TargetWithOptionalReasonInput,
   TargetWithRequiredReasonInput,
 } from './user-admin.types';
@@ -19,12 +19,16 @@ function requireObjectPayload(data: unknown): Record<string, unknown> {
   return data as Record<string, unknown>;
 }
 
-export const approveStudent = onCall<TargetUidInput>(
+export const approveStudent = onCall<ApproveStudentInput>(
   { region: FUNCTIONS_REGION },
   async (request): Promise<AdminUserMutationResult> => {
     const actor = await assertApprovedAdmin(request);
     const payload = requireObjectPayload(request.data);
-    return userAdminService.approveStudent(actor, payload['targetUid']);
+    return userAdminService.approveStudent(
+      actor,
+      payload['targetUid'],
+      payload['institutionalIdReviewed']
+    );
   }
 );
 

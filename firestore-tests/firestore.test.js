@@ -21,6 +21,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  writeBatch,
   serverTimestamp,
   Timestamp
 } from 'firebase/firestore';
@@ -92,7 +93,7 @@ function validAttachment(overrides = {}) {
   };
 }
 
-function validProfileData(uid) {
+function validProfileData(uid, overrides = {}) {
   return {
     uid,
     email: `${uid}@example.com`,
@@ -100,8 +101,27 @@ function validProfileData(uid) {
     role: 'student',
     status: 'pending',
     studentNumber: null,
+    institutionalId: null,
+    institutionalIdVerified: false,
+    institutionalIdVerifiedAt: null,
+    institutionalIdVerifiedBy: null,
+    registrationPolicyAcceptedAt: null,
     createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
+    updatedAt: serverTimestamp(),
+    ...overrides
+  };
+}
+
+function validRegistrationDraftData(uid, overrides = {}) {
+  return {
+    uid,
+    email: `${uid}@example.com`,
+    displayName: 'New Student',
+    institutionalId: 'STU-2026-0001',
+    policyAcceptedAt: serverTimestamp(),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...overrides
   };
 }
 
@@ -498,6 +518,102 @@ test('Students cannot delete their own profiles', async () => {
   await assertFails(
     deleteDoc(doc(db, 'users/student-1'))
   );
+});
+
+test('Unverified applicant can create and read only their own registration draft', async () => {
+  const applicantDb = authenticatedDb('draft-applicant', 'student', false);
+  const otherDb = authenticatedDb('other-applicant', 'student', false);
+
+  await assertSucceeds(
+    setDoc(
+      doc(applicantDb, 'registrationDrafts/draft-applicant'),
+      validRegistrationDraftData('draft-applicant')
+    )
+  );
+  await assertSucceeds(getDoc(doc(applicantDb, 'registrationDrafts/draft-applicant')));
+  await assertFails(getDoc(doc(otherDb, 'registrationDrafts/draft-applicant')));
+  await assertFails(getDocs(collection(applicantDb, 'registrationDrafts')));
+});
+
+test('Applicants cannot include privileged fields in registration drafts or create unbacked institutionalId profiles', async () => {
+  const unverifiedDb = authenticatedDb('forged-draft', 'student', false);
+  await assertFails(
+    setDoc(doc(unverifiedDb, 'registrationDrafts/forged-draft'), {
+      ...validRegistrationDraftData('forged-draft'),
+      role: 'admin'
+    })
+  );
+
+  const verifiedDb = authenticatedDb('unbacked-student', 'student', true);
+  await assertFails(
+    setDoc(
+      doc(verifiedDb, 'users/unbacked-student'),
+      validProfileData('unbacked-student', {
+        institutionalId: 'STU-FAKE-999',
+        registrationPolicyAcceptedAt: serverTimestamp()
+      })
+    )
+  );
+});
+
+test('Applicants cannot set studentNumber or institutionalIdVerified on create or update', async () => {
+  const verifiedDb = authenticatedDb('priv-student', 'student', true);
+  await assertFails(
+    setDoc(
+      doc(verifiedDb, 'users/priv-student'),
+      validProfileData('priv-student', { studentNumber: 'LM-2026-99999' })
+    )
+  );
+  await assertFails(
+    setDoc(
+      doc(verifiedDb, 'users/priv-student'),
+      validProfileData('priv-student', { institutionalIdVerified: true })
+    )
+  );
+
+  const existingPendingDb = authenticatedDb('pending-student', 'student', true);
+  await assertFails(
+    updateDoc(doc(existingPendingDb, 'users/pending-student'), {
+      institutionalIdVerified: true,
+      updatedAt: serverTimestamp()
+    })
+  );
+  await assertFails(
+    updateDoc(doc(existingPendingDb, 'users/pending-student'), {
+      studentNumber: 'LM-2026-99999',
+      updatedAt: serverTimestamp()
+    })
+  );
+});
+
+test('Verified applicant can atomically create pending profile from matching draft and delete the draft', async () => {
+  const unverifiedDb = authenticatedDb('batch-student', 'student', false);
+  await assertSucceeds(
+    setDoc(
+      doc(unverifiedDb, 'registrationDrafts/batch-student'),
+      validRegistrationDraftData('batch-student')
+    )
+  );
+
+  // Before email verification, deleting the draft is denied.
+  await assertFails(deleteDoc(doc(unverifiedDb, 'registrationDrafts/batch-student')));
+
+  const verifiedDb = authenticatedDb('batch-student', 'student', true);
+  const draftSnap = await assertSucceeds(
+    getDoc(doc(verifiedDb, 'registrationDrafts/batch-student'))
+  );
+  const draftData = draftSnap.data();
+
+  const batch = writeBatch(verifiedDb);
+  batch.set(
+    doc(verifiedDb, 'users/batch-student'),
+    validProfileData('batch-student', {
+      institutionalId: draftData.institutionalId,
+      registrationPolicyAcceptedAt: draftData.policyAcceptedAt
+    })
+  );
+  batch.delete(doc(verifiedDb, 'registrationDrafts/batch-student'));
+  await assertSucceeds(batch.commit());
 });
 
 

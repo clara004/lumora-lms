@@ -5,71 +5,59 @@ import { authGuard } from './core/guards/auth.guard';
 import { guestGuard } from './core/guards/guest.guard';
 import { roleGuard } from './core/guards/role.guard';
 import { verifiedEmailGuard } from './core/guards/verified-email.guard';
-import { AdminUsersComponent } from './features/admin/pages/admin-users/admin-users.component';
-import { AccountRecoveryComponent } from './features/auth/pages/account-recovery/account-recovery.component';
-import { AccountRejectedComponent } from './features/auth/pages/account-rejected/account-rejected.component';
-import { AccountSuspendedComponent } from './features/auth/pages/account-suspended/account-suspended.component';
-import { LoginComponent } from './features/auth/pages/login/login.component';
-import { PendingApprovalComponent } from './features/auth/pages/pending-approval/pending-approval.component';
-import { RegisterComponent } from './features/auth/pages/register/register.component';
-import { VerifyEmailComponent } from './features/auth/pages/verify-email/verify-email.component';
-import { WelcomeComponent } from './features/auth/pages/welcome/welcome.component';
-import { RolePortalComponent } from './features/portal/pages/role-portal/role-portal.component';
-import { SectionPlaceholderComponent } from './features/portal/pages/section-placeholder/section-placeholder.component';
-import { DashboardShellComponent } from './shared/components/dashboard-shell/dashboard-shell.component';
 
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    component: WelcomeComponent,
+    loadComponent: () => import('./features/auth/pages/welcome/welcome.component').then(m => m.WelcomeComponent),
     title: 'Lumora LMS',
   },
   {
     path: 'login',
-    component: LoginComponent,
+    loadComponent: () => import('./features/auth/pages/login/login.component').then(m => m.LoginComponent),
     canActivate: [guestGuard],
     title: 'Sign In | Lumora LMS',
   },
   {
     path: 'register',
-    component: RegisterComponent,
+    loadComponent: () => import('./features/auth/pages/register/register.component').then(m => m.RegisterComponent),
     canActivate: [guestGuard],
     title: 'Student Registration | Lumora LMS',
   },
   {
     path: 'verify-email',
-    component: VerifyEmailComponent,
+    loadComponent: () => import('./features/auth/pages/verify-email/verify-email.component').then(m => m.VerifyEmailComponent),
     canActivate: [authGuard],
     title: 'Verify Email | Lumora LMS',
   },
   {
     path: 'account-recovery',
-    component: AccountRecoveryComponent,
+    loadComponent: () => import('./features/auth/pages/account-recovery/account-recovery.component').then(m => m.AccountRecoveryComponent),
     canActivate: [authGuard, verifiedEmailGuard],
     title: 'Account Setup | Lumora LMS',
   },
   {
     path: 'pending-approval',
-    component: PendingApprovalComponent,
+    loadComponent: () => import('./features/auth/pages/pending-approval/pending-approval.component').then(m => m.PendingApprovalComponent),
     canActivate: [authGuard, verifiedEmailGuard],
     title: 'Pending Approval | Lumora LMS',
   },
   {
     path: 'account-rejected',
-    component: AccountRejectedComponent,
+    loadComponent: () => import('./features/auth/pages/account-rejected/account-rejected.component').then(m => m.AccountRejectedComponent),
     canActivate: [authGuard, verifiedEmailGuard],
     title: 'Access Denied | Lumora LMS',
   },
   {
     path: 'account-suspended',
-    component: AccountSuspendedComponent,
+    loadComponent: () => import('./features/auth/pages/account-suspended/account-suspended.component').then(m => m.AccountSuspendedComponent),
     canActivate: [authGuard, verifiedEmailGuard],
     title: 'Account Suspended | Lumora LMS',
   },
   {
     path: 'student',
-    component: DashboardShellComponent,
+    loadComponent: () => import('./shared/components/dashboard-shell/dashboard-shell.component').then(m => m.DashboardShellComponent),
     data: { expectedRole: 'student' },
     canActivate: [
       authGuard,
@@ -81,13 +69,13 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        component: RolePortalComponent,
+        loadComponent: () => import('./features/portal/pages/role-portal/role-portal.component').then(m => m.RolePortalComponent),
         data: { pageTitle: 'Overview' },
         title: 'Student Overview | Lumora LMS',
       },
       {
         path: 'courses',
-        component: SectionPlaceholderComponent,
+        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
         data: {
           pageTitle: 'Courses',
           eyebrow: 'Student Workspace',
@@ -98,7 +86,7 @@ export const routes: Routes = [
       },
       {
         path: 'assignments',
-        component: SectionPlaceholderComponent,
+        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
         data: {
           pageTitle: 'Assignments',
           eyebrow: 'Student Workspace',
@@ -109,7 +97,7 @@ export const routes: Routes = [
       },
       {
         path: 'grades',
-        component: SectionPlaceholderComponent,
+        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
         data: {
           pageTitle: 'Grades',
           eyebrow: 'Student Workspace',
@@ -122,7 +110,7 @@ export const routes: Routes = [
   },
   {
     path: 'instructor',
-    component: DashboardShellComponent,
+    loadComponent: () => import('./shared/components/dashboard-shell/dashboard-shell.component').then(m => m.DashboardShellComponent),
     data: { expectedRole: 'instructor' },
     canActivate: [
       authGuard,
@@ -134,13 +122,13 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        component: RolePortalComponent,
+        loadComponent: () => import('./features/portal/pages/role-portal/role-portal.component').then(m => m.RolePortalComponent),
         data: { pageTitle: 'Overview' },
         title: 'Instructor Overview | Lumora LMS',
       },
       {
         path: 'courses',
-        component: SectionPlaceholderComponent,
+        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
         data: {
           pageTitle: 'My Courses',
           eyebrow: 'Instructor Workspace',
@@ -151,7 +139,7 @@ export const routes: Routes = [
       },
       {
         path: 'assignments',
-        component: SectionPlaceholderComponent,
+        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
         data: {
           pageTitle: 'Assignments',
           eyebrow: 'Instructor Workspace',
@@ -162,7 +150,7 @@ export const routes: Routes = [
       },
       {
         path: 'grading',
-        component: SectionPlaceholderComponent,
+        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
         data: {
           pageTitle: 'Grading',
           eyebrow: 'Instructor Workspace',
@@ -175,7 +163,7 @@ export const routes: Routes = [
   },
   {
     path: 'admin',
-    component: DashboardShellComponent,
+    loadComponent: () => import('./shared/components/dashboard-shell/dashboard-shell.component').then(m => m.DashboardShellComponent),
     data: { expectedRole: 'admin' },
     canActivate: [
       authGuard,
@@ -187,13 +175,13 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        component: RolePortalComponent,
+        loadComponent: () => import('./features/portal/pages/role-portal/role-portal.component').then(m => m.RolePortalComponent),
         data: { pageTitle: 'Overview' },
         title: 'Admin Overview | Lumora LMS',
       },
       {
         path: 'users',
-        component: AdminUsersComponent,
+        loadComponent: () => import('./features/admin/pages/admin-users/admin-users.component').then(m => m.AdminUsersComponent),
         data: {
           pageTitle: 'User Approvals',
         },
@@ -201,7 +189,7 @@ export const routes: Routes = [
       },
       {
         path: 'courses',
-        component: SectionPlaceholderComponent,
+        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
         data: {
           pageTitle: 'Courses',
           eyebrow: 'Admin Workspace',

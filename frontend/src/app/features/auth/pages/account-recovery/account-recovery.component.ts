@@ -23,6 +23,7 @@ export class AccountRecoveryComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
 
   readonly userEmail = signal('');
+  readonly savedDraftInstitutionalId = signal<string | null>(null);
   readonly isProfileErrorMode = signal(false);
   readonly isLoading = signal(false);
   readonly isSigningOut = signal(false);
@@ -56,8 +57,10 @@ export class AccountRecoveryComponent implements OnInit {
     this.isLoading.set(true);
 
     try {
-      const displayName = this.form.controls.displayName.value.trim();
-      if (!displayName) {
+      const displayName = this.savedDraftInstitutionalId()
+        ? undefined
+        : this.form.controls.displayName.value.trim();
+      if (!this.savedDraftInstitutionalId() && !displayName) {
         this.form.controls.displayName.setErrors({ required: true });
         return;
       }
@@ -108,6 +111,20 @@ export class AccountRecoveryComponent implements OnInit {
           break;
         case 'missing-profile':
           this.userEmail.set(resolution.user.email ?? '');
+          try {
+            const draft = await this.userProfileService.getStudentRegistrationDraft(
+              resolution.user.uid
+            );
+            if (draft) {
+              this.savedDraftInstitutionalId.set(draft.institutionalId);
+              this.form.controls.displayName.setValue(draft.displayName);
+              await this.authFlow.createPendingStudentProfileForCurrentUser(draft.displayName);
+              await this.router.navigate(['/pending-approval']);
+              return;
+            }
+          } catch (error) {
+            this.errorMessage.set(this.userProfileService.mapFirestoreError(error));
+          }
           if (resolution.user.displayName?.trim() && !this.form.controls.displayName.value) {
             this.form.controls.displayName.setValue(resolution.user.displayName.trim());
           }

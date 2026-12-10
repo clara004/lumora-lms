@@ -15,6 +15,11 @@ function makeProfile(overrides: Partial<UserProfile> = {}): UserProfile {
     role: 'student',
     status: 'approved',
     studentNumber: null,
+    institutionalId: null,
+    institutionalIdVerified: false,
+    institutionalIdVerifiedAt: null,
+    institutionalIdVerifiedBy: null,
+    registrationPolicyAcceptedAt: null,
     createdAt: Timestamp.now(),
     updatedAt: Timestamp.now(),
     ...overrides,
@@ -29,6 +34,7 @@ describe('AuthFlowService', () => {
   };
   let profileServiceMock: {
     getUserProfile: ReturnType<typeof vi.fn>;
+    getStudentRegistrationDraft: ReturnType<typeof vi.fn>;
     createPendingStudentProfile: ReturnType<typeof vi.fn>;
     mapFirestoreError: ReturnType<typeof vi.fn>;
   };
@@ -40,6 +46,7 @@ describe('AuthFlowService', () => {
     };
     profileServiceMock = {
       getUserProfile: vi.fn(),
+      getStudentRegistrationDraft: vi.fn().mockResolvedValue(null),
       createPendingStudentProfile: vi.fn(),
       mapFirestoreError: vi.fn().mockReturnValue('Firestore error'),
     };
@@ -161,11 +168,75 @@ describe('AuthFlowService', () => {
     profileServiceMock.createPendingStudentProfile.mockResolvedValue(created);
 
     const result = await service.createPendingStudentProfileForCurrentUser();
-    expect(profileServiceMock.createPendingStudentProfile).toHaveBeenCalledWith({
+    expect(profileServiceMock.createPendingStudentProfile).toHaveBeenCalledWith(
+      {
+        uid: 'u1',
+        email: 'u1@example.com',
+        displayName: 'Jane Doe',
+        institutionalId: null,
+        registrationPolicyAcceptedAt: null,
+      },
+      null
+    );
+    expect(result).toBe(created);
+  });
+
+  it('passes saved registration draft data when creating pending student profile', async () => {
+    const policyAcceptedAt = Timestamp.now();
+    const draft = {
+      uid: 'u1',
+      email: 'u1@example.com',
+      displayName: 'Jane Draft',
+      institutionalId: 'STU-2026-0099',
+      policyAcceptedAt,
+    };
+    authServiceMock.reloadCurrentUser.mockResolvedValue({
+      uid: 'u1',
+      email: 'u1@example.com',
+      displayName: null,
+      emailVerified: true,
+    } as User);
+    profileServiceMock.getStudentRegistrationDraft.mockResolvedValue(draft);
+    const created = makeProfile({
+      status: 'pending',
+      displayName: 'Jane Draft',
+      institutionalId: 'STU-2026-0099',
+      registrationPolicyAcceptedAt: policyAcceptedAt,
+    });
+    profileServiceMock.createPendingStudentProfile.mockResolvedValue(created);
+
+    const result = await service.createPendingStudentProfileForCurrentUser();
+    expect(profileServiceMock.createPendingStudentProfile).toHaveBeenCalledWith(
+      {
+        uid: 'u1',
+        email: 'u1@example.com',
+        displayName: 'Jane Draft',
+        institutionalId: 'STU-2026-0099',
+        registrationPolicyAcceptedAt: policyAcceptedAt,
+      },
+      draft
+    );
+    expect(result).toBe(created);
+  });
+
+  it('rejects mismatched email between registration draft and verified Auth user', async () => {
+    authServiceMock.reloadCurrentUser.mockResolvedValue({
       uid: 'u1',
       email: 'u1@example.com',
       displayName: 'Jane Doe',
+      emailVerified: true,
+    } as User);
+    profileServiceMock.getStudentRegistrationDraft.mockResolvedValue({
+      uid: 'u1',
+      email: 'other@example.com',
+      displayName: 'Jane Doe',
+      institutionalId: 'STU-2026-0099',
+      policyAcceptedAt: Timestamp.now(),
     });
-    expect(result).toBe(created);
+
+    await expect(service.createPendingStudentProfileForCurrentUser()).rejects.toThrow(
+      /does not match/
+    );
+    expect(profileServiceMock.createPendingStudentProfile).not.toHaveBeenCalled();
   });
 });

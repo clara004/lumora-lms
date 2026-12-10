@@ -18,6 +18,11 @@ export interface UserProfile {
   role: UserRole;
   status: UserStatus;
   studentNumber: string | null;
+  institutionalId: string | null;
+  institutionalIdVerified: boolean;
+  institutionalIdVerifiedAt: Timestamp | null;
+  institutionalIdVerifiedBy: string | null;
+  registrationPolicyAcceptedAt: Timestamp | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -32,6 +37,11 @@ export interface CreateStudentProfilePayload {
   role: 'student';
   status: 'pending';
   studentNumber: null;
+  institutionalId: string | null;
+  institutionalIdVerified: false;
+  institutionalIdVerifiedAt: null;
+  institutionalIdVerifiedBy: null;
+  registrationPolicyAcceptedAt: Timestamp | null;
   createdAt: FieldValue;
   updatedAt: FieldValue;
 }

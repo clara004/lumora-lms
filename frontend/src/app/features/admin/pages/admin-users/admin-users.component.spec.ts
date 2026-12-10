@@ -14,6 +14,11 @@ function makeUser(overrides: Partial<UserProfile> = {}): UserProfile {
     role: 'student',
     status: 'pending',
     studentNumber: null,
+    institutionalId: 'STU-2026-0001',
+    institutionalIdVerified: false,
+    institutionalIdVerifiedAt: null,
+    institutionalIdVerifiedBy: null,
+    registrationPolicyAcceptedAt: null,
     createdAt: Timestamp.now(),
     updatedAt: Timestamp.now(),
     ...overrides,
@@ -99,7 +104,7 @@ describe('AdminUsersComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('student-1@example.com');
   });
 
-  it('requires confirmation before approving a pending student and refreshes the list', async () => {
+  it('requires confirmation and institutional ID review checkbox before approving a student with an institutional ID', async () => {
     const fixture = TestBed.createComponent(AdminUsersComponent);
     await fixture.whenStable();
     fixture.detectChanges();
@@ -111,17 +116,42 @@ describe('AdminUsersComponent', () => {
 
     expect(adminUsersServiceMock.approveStudent).not.toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain('Approve Student Registration');
+    expect(fixture.nativeElement.textContent).toContain('STU-2026-0001');
 
+    // Without confirming the institutional ID review checkbox, approval is blocked.
+    await component.confirmAction();
+    fixture.detectChanges();
+    expect(adminUsersServiceMock.approveStudent).not.toHaveBeenCalled();
+    expect(component.idReviewError()).toContain('reviewed the institutional ID');
+
+    component.institutionalIdReviewConfirmed.set(true);
     adminUsersServiceMock.listUsers.mockResolvedValueOnce([
-      makeUser({ status: 'approved', studentNumber: 'LM-2026-00001' }),
+      makeUser({
+        status: 'approved',
+        studentNumber: 'LM-2026-00001',
+        institutionalIdVerified: true,
+      }),
     ]);
 
     await component.confirmAction();
     fixture.detectChanges();
 
-    expect(adminUsersServiceMock.approveStudent).toHaveBeenCalledWith('student-1');
+    expect(adminUsersServiceMock.approveStudent).toHaveBeenCalledWith('student-1', true);
     expect(component.successMessage()).toContain('LM-2026-00001');
     expect(adminUsersServiceMock.listUsers).toHaveBeenCalledTimes(2);
+  });
+
+  it('approves students without an institutional ID without requiring the review checkbox', async () => {
+    adminUsersServiceMock.listUsers.mockResolvedValue([makeUser({ institutionalId: null })]);
+    const fixture = TestBed.createComponent(AdminUsersComponent);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance;
+    component.openConfirmation('approve', component.selectedUser()!);
+    await component.confirmAction();
+
+    expect(adminUsersServiceMock.approveStudent).toHaveBeenCalledWith('student-1', false);
   });
 
   it('enforces a required reason before confirming suspension', async () => {

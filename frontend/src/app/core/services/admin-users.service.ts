@@ -60,11 +60,17 @@ export class AdminUsersService {
       .filter((profile): profile is UserProfile => profile !== null);
   }
 
-  approveStudent(targetUid: string): Promise<AdminUserMutationResult> {
-    return this.invokeCallable<{ targetUid: string }, AdminUserMutationResult>(
-      'approveStudent',
-      { targetUid }
-    );
+  approveStudent(
+    targetUid: string,
+    institutionalIdReviewed = false
+  ): Promise<AdminUserMutationResult> {
+    return this.invokeCallable<
+      { targetUid: string; institutionalIdReviewed?: boolean },
+      AdminUserMutationResult
+    >('approveStudent', {
+      targetUid,
+      ...(institutionalIdReviewed ? { institutionalIdReviewed: true } : {}),
+    });
   }
 
   rejectStudent(
@@ -206,6 +212,21 @@ export class AdminUsersService {
       status,
       studentNumber:
         typeof raw['studentNumber'] === 'string' ? raw['studentNumber'] : null,
+      institutionalId:
+        typeof raw['institutionalId'] === 'string' ? raw['institutionalId'] : null,
+      institutionalIdVerified: raw['institutionalIdVerified'] === true,
+      institutionalIdVerifiedAt:
+        raw['institutionalIdVerifiedAt'] instanceof Timestamp
+          ? raw['institutionalIdVerifiedAt']
+          : null,
+      institutionalIdVerifiedBy:
+        typeof raw['institutionalIdVerifiedBy'] === 'string'
+          ? raw['institutionalIdVerifiedBy']
+          : null,
+      registrationPolicyAcceptedAt:
+        raw['registrationPolicyAcceptedAt'] instanceof Timestamp
+          ? raw['registrationPolicyAcceptedAt']
+          : null,
       createdAt: raw['createdAt'] instanceof Timestamp ? raw['createdAt'] : now,
       updatedAt: raw['updatedAt'] instanceof Timestamp ? raw['updatedAt'] : now,
     };
