@@ -1,5 +1,6 @@
 export const environment = {
   production: false,
+  useEmulators: false,
   firebase: {
     apiKey: 'AIzaSyD3WGacK-WignbFRyhUMi9NK6n9zELJ5aI',
     authDomain: 'lumora-lms-c60f8.firebaseapp.com',

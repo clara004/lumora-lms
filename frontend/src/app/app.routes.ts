@@ -69,43 +69,32 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        loadComponent: () => import('./features/portal/pages/role-portal/role-portal.component').then(m => m.RolePortalComponent),
-        data: { pageTitle: 'Overview' },
+        loadComponent: () => import('./features/student/pages/student-dashboard/student-dashboard.component').then(m => m.StudentDashboardComponent),
+        data: { pageTitle: 'Dashboard' },
         title: 'Student Overview | Lumora LMS',
       },
       {
         path: 'courses',
-        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
-        data: {
-          pageTitle: 'Courses',
-          eyebrow: 'Student Workspace',
-          description:
-            'Published course catalog and enrolled course materials will appear here in a later phase.',
-        },
+        loadComponent: () => import('./features/student/pages/student-courses/student-courses.component').then(m => m.StudentCoursesComponent),
+        data: { pageTitle: 'Explore Courses', studentCourseMode: 'catalog' },
         title: 'Student Courses | Lumora LMS',
       },
+      { path: 'courses/:courseId', loadComponent: () => import('./features/student/pages/student-courses/student-courses.component').then(m => m.StudentCoursesComponent), data: { pageTitle: 'Course Details', studentCourseMode: 'catalog' }, title: 'Course Details | Lumora LMS' },
+      { path: 'my-courses', loadComponent: () => import('./features/student/pages/student-courses/student-courses.component').then(m => m.StudentCoursesComponent), data: { pageTitle: 'My Courses', studentCourseMode: 'mine' }, title: 'My Courses | Lumora LMS' },
+      { path: 'my-courses/:courseId', loadComponent: () => import('./features/student/pages/student-courses/student-courses.component').then(m => m.StudentCoursesComponent), data: { pageTitle: 'Course Workspace', studentCourseMode: 'mine' }, title: 'Course Workspace | Lumora LMS' },
       {
         path: 'assignments',
-        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
-        data: {
-          pageTitle: 'Assignments',
-          eyebrow: 'Student Workspace',
-          description:
-            'Course assignments and submission status will appear here in a later phase.',
-        },
+        loadComponent: () => import('./features/student/pages/student-assignments/student-assignments.component').then(m => m.StudentAssignmentsComponent),
+        data: { pageTitle: 'Assignments' },
         title: 'Student Assignments | Lumora LMS',
       },
       {
         path: 'grades',
-        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
-        data: {
-          pageTitle: 'Grades',
-          eyebrow: 'Student Workspace',
-          description:
-            'Published assignment grades and instructor feedback will appear here in a later phase.',
-        },
+        loadComponent: () => import('./features/student/pages/student-grades/student-grades.component').then(m => m.StudentGradesComponent),
+        data: { pageTitle: 'Grades & Progress' },
         title: 'Student Grades | Lumora LMS',
       },
+      { path: 'profile', loadComponent: () => import('./features/student/pages/student-profile/student-profile.component').then(m => m.StudentProfileComponent), data: { pageTitle: 'My Profile' }, title: 'My Profile | Lumora LMS' },
     ],
   },
   {

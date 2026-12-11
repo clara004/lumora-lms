@@ -31,7 +31,8 @@
               }
             ],
             "styles": [
-              "src/styles.scss"
+              "src/styles.scss",
+              "src/styles/student-courses.scss"
             ]
           },
           "configurations": {
@@ -67,6 +68,17 @@
                   "with": "src/environments/environment.development.ts"
                 }
               ]
+            },
+            "emulator": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.emulator.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -79,6 +91,9 @@
             },
             "development": {
               "buildTarget": "frontend:build:development"
+            },
+            "emulator": {
+              "buildTarget": "frontend:build:emulator"
             }
           },
           "defaultConfiguration": "development"

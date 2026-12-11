@@ -42,6 +42,19 @@ describe('TopNavbarComponent', () => {
     expect(el.textContent).toContain('Instructor');
   });
 
+  it('uses SVG icons for the student search and shell controls', () => {
+    const fixture = TestBed.createComponent(TopNavbarComponent);
+    fixture.componentRef.setInput('profile', makeProfile({ role: 'student' }));
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('.student-global-search svg')).not.toBeNull();
+    expect(element.querySelector('.notification-button svg')).not.toBeNull();
+    expect(element.querySelector('[aria-label="Toggle dark mode"] svg')).not.toBeNull();
+    expect(element.querySelector('.student-profile-menu summary > svg')).not.toBeNull();
+    expect(element.textContent).not.toContain('⌕');
+  });
+
   it('emits menuToggle and signOutRequested and reflects loading/error states', () => {
     const fixture = TestBed.createComponent(TopNavbarComponent);
     fixture.componentRef.setInput('profile', makeProfile());

@@ -1,6 +1,6 @@
 import { UserRole } from '../models/user.model';
 
-export type NavIcon = 'overview' | 'courses' | 'assignments' | 'grades' | 'users';
+export type NavIcon = 'overview' | 'courses' | 'assignments' | 'grades' | 'users' | 'profile' | 'explore';
 
 export interface NavItem {
   label: string;
@@ -12,26 +12,28 @@ export interface NavItem {
 const ROLE_NAVIGATION_MAP: Record<UserRole, readonly NavItem[]> = {
   student: [
     {
-      label: 'Overview',
+      label: 'Dashboard',
       route: '/student',
       icon: 'overview',
       exact: true,
     },
     {
-      label: 'Courses',
+      label: 'Explore Courses',
       route: '/student/courses',
       icon: 'courses',
     },
+    { label: 'My Courses', route: '/student/my-courses', icon: 'explore' },
     {
       label: 'Assignments',
       route: '/student/assignments',
       icon: 'assignments',
     },
     {
-      label: 'Grades',
+      label: 'Grades & Progress',
       route: '/student/grades',
       icon: 'grades',
     },
+    { label: 'My Profile', route: '/student/profile', icon: 'profile' },
   ],
   instructor: [
     {

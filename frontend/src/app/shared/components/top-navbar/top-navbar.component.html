@@ -18,22 +18,31 @@
       </svg>
     </button>
 
+    @if (profile()?.role === 'student') {
+      <label class="student-global-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m16 16 4.2 4.2"/></svg><input type="search" placeholder="Search courses, assignments, lectures…" [value]="searchTerm()" (input)="searchTerm.set($any($event.target).value)" (keydown)="onSearchKey($event)"/><kbd>↵</kbd></label>
+    } @else {
     <div class="topbar__title-group">
       <span class="topbar__title">{{ pageTitle() }}</span>
     </div>
+    }
   </div>
 
   <div class="topbar__right">
     @if (profile(); as current) {
-      <div class="topbar__user">
-        <span class="topbar__user-name">{{ current.displayName || current.email }}</span>
-        <span class="status-badge status-badge--info status-badge--compact">
-          {{ roleLabel() }}
-        </span>
-      </div>
+      @if (current.role === 'student') {
+        <button type="button" class="student-topbar-icon notification-button" aria-label="Open assignments and notifications" (click)="goAssignments()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg></button>
+        <button type="button" class="student-topbar-icon" [attr.aria-pressed]="darkMode()" aria-label="Toggle dark mode" (click)="toggleDarkMode()">
+          @if (darkMode()) { <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg> }
+          @else { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 15.4A8.5 8.5 0 0 1 8.6 3.5 8.5 8.5 0 1 0 20.5 15.4Z"/></svg> }
+        </button>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <details class="student-profile-menu"><summary><img src="/assets/student/profile.png" alt=""/><span><b>{{ current.displayName || current.email }}</b><small>Student</small></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><button type="button" (click)="onSignOut()" [disabled]="isSigningOut()">{{ isSigningOut() ? 'Signing out…' : 'Sign out' }}</button></details>
+      } @else {
+        <div class="topbar__user"><span class="topbar__user-name">{{ current.displayName || current.email }}</span><span class="status-badge status-badge--info status-badge--compact">{{ roleLabel() }}</span></div>
+      }
     }
 
-    <button
+    @if (profile()?.role !== 'student') { <button
       type="button"
       class="btn btn-secondary btn-sm"
       (click)="onSignOut()"
@@ -45,7 +54,7 @@
       } @else {
         Sign out
       }
-    </button>
+    </button> }
   </div>
 </header>
 

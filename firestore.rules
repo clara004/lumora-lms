@@ -36,17 +36,12 @@ service cloud.firestore {
 
     function hasApprovedRole(role) {
       return hasVerifiedEmail()
-        && exists(userProfilePath(request.auth.uid))
         && get(userProfilePath(request.auth.uid)).data.role == role
         && get(userProfilePath(request.auth.uid)).data.status == 'approved';
     }
 
     function isApprovedAdmin() {
       return hasApprovedRole('admin');
-    }
-
-    function isApprovedInstructor() {
-      return hasApprovedRole('instructor');
     }
 
     function isApprovedStudent() {
@@ -92,9 +87,53 @@ service cloud.firestore {
     }
 
     function hasActiveEnrollment(courseId) {
+      let enrollment = get(enrollmentPath(courseId, request.auth.uid));
       return isApprovedStudent()
-        && exists(enrollmentPath(courseId, request.auth.uid))
-        && enrollmentIsActive(courseId);
+        && enrollment.data.studentId == request.auth.uid
+        && enrollment.data.status == 'active';
+    }
+
+    function enrollmentRequestPath(courseId, studentId) {
+      return /databases/$(database)/documents/courses/$(courseId)/enrollmentRequests/$(studentId);
+    }
+
+    function assignmentPath(courseId, assignmentId) {
+      return /databases/$(database)/documents/courses/$(courseId)/assignments/$(assignmentId);
+    }
+
+    function canSubmitAssignment(courseId, assignmentId, studentId) {
+      let assignment = get(assignmentPath(courseId, assignmentId));
+      return request.auth.uid == studentId
+        && hasActiveEnrollment(courseId)
+        && assignment.data != null
+        && assignment.data.status == 'published'
+        && assignment.data.dueAt is timestamp
+        && request.time < assignment.data.dueAt;
+    }
+
+    function validStudentSubmission(data, courseId, assignmentId, studentId) {
+      return data.keys().hasAll([
+          'submissionId', 'studentId', 'courseId', 'assignmentId', 'status',
+          'notes', 'attachments', 'submittedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'submissionId', 'studentId', 'courseId', 'assignmentId', 'status',
+          'notes', 'attachments', 'submittedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.submissionId == studentId
+        && data.studentId == studentId
+        && data.courseId == courseId
+        && data.assignmentId == assignmentId
+        && data.status in ['draft', 'submitted']
+        && data.notes is string
+        && data.notes.size() <= 5000
+        && data.attachments is list
+        && data.attachments.size() <= 5
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time
+        && (data.status == 'draft' || data.submittedAt is timestamp)
+        && (data.attachments.size() == 0
+          || validOptionalAssignmentAttachments(data, courseId, assignmentId));
     }
 
     function canManageCourse(courseId) {
@@ -328,19 +367,55 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
-      allow update: if hasVerifiedEmail()
-        && request.auth.uid == uid
-        && resource.data.status in ['pending', 'approved']
-        && request.resource.data.diff(resource.data)
-          .affectedKeys()
-          .hasOnly([
-            'displayName',
-            'updatedAt'
+      allow update: if (
+          hasVerifiedEmail()
+          && request.auth.uid == uid
+          && resource.data.status in ['pending', 'approved']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'displayName', 'updatedAt'
           ])
-        && validNonEmptyString(request.resource.data.displayName, 100)
-        && request.resource.data.updatedAt == request.time;
+          && validNonEmptyString(request.resource.data.displayName, 100)
+          && request.resource.data.updatedAt == request.time
+        ) || (
+          isApprovedAdmin()
+          && resource.data.role == 'student'
+          && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'studentNumber', 'institutionalIdVerified',
+            'institutionalIdVerifiedAt', 'institutionalIdVerifiedBy',
+            'reviewedAt', 'reviewedBy', 'rejectionReason', 'updatedAt'
+          ])
+          && request.resource.data.status in ['approved', 'rejected']
+          && request.resource.data.reviewedAt == request.time
+          && request.resource.data.reviewedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && (
+            request.resource.data.status != 'approved'
+            || (
+              request.resource.data.studentNumber is string
+              && request.resource.data.institutionalIdVerified is bool
+              && (request.resource.data.institutionalIdVerified == false
+                || request.resource.data.institutionalIdVerifiedBy == request.auth.uid)
+            )
+          )
+          && (
+            !('rejectionReason' in request.resource.data)
+            || request.resource.data.rejectionReason is string
+          )
+        );
 
       allow delete: if false;
+    }
+
+    match /systemCounters/studentNumbers {
+      allow get: if isApprovedAdmin();
+      allow create, update: if isApprovedAdmin()
+        && request.resource.data.keys().hasOnly(['year', 'lastSequence', 'updatedAt'])
+        && request.resource.data.year is int
+        && request.resource.data.lastSequence is int
+        && request.resource.data.lastSequence > 0
+        && request.resource.data.updatedAt == request.time;
+      allow list, delete: if false;
     }
 
 
@@ -416,6 +491,28 @@ service cloud.firestore {
         && existsAfter(userProfilePath(uid));
     }
 
+    match /studentPreferences/{uid} {
+      allow get: if isApprovedStudent() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if isApprovedStudent()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasAll([
+          'courseAnnouncements', 'newMaterials', 'assignmentDeadlines',
+          'gradePublication', 'platformUpdates', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'courseAnnouncements', 'newMaterials', 'assignmentDeadlines',
+          'gradePublication', 'platformUpdates', 'updatedAt'
+        ])
+        && request.resource.data.courseAnnouncements is bool
+        && request.resource.data.newMaterials is bool
+        && request.resource.data.assignmentDeadlines is bool
+        && request.resource.data.gradePublication is bool
+        && request.resource.data.platformUpdates is bool
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
 
     // =========================================
     // 5. COURSES
@@ -469,6 +566,45 @@ service cloud.firestore {
           || isApprovedAdmin();
 
         allow create, update, delete: if false;
+      }
+
+      match /enrollmentRequests/{studentId} {
+        allow get: if (isApprovedStudent() && request.auth.uid == studentId)
+          || isApprovedAdmin();
+        allow list: if isApprovedAdmin();
+
+        allow create: if isApprovedStudent()
+          && request.auth.uid == studentId
+          && !exists(enrollmentRequestPath(courseId, studentId))
+          && !exists(enrollmentPath(courseId, studentId))
+          && exists(coursePath(courseId))
+          && get(coursePath(courseId)).data.status == 'published'
+          && request.resource.data.keys().hasAll([
+            'requestId', 'studentId', 'courseId', 'status', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'requestId', 'studentId', 'courseId', 'status', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.requestId == studentId
+          && request.resource.data.studentId == studentId
+          && request.resource.data.courseId == courseId
+          && request.resource.data.status == 'pending'
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isApprovedStudent()
+          && request.auth.uid == studentId
+          && resource.data.studentId == studentId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && (
+            (resource.data.status == 'pending' && request.resource.data.status == 'cancelled')
+            || (resource.data.status == 'cancelled'
+              && request.resource.data.status == 'pending'
+              && !exists(enrollmentPath(courseId, studentId))
+              && get(coursePath(courseId)).data.status == 'published')
+          )
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
       }
 
 
@@ -601,7 +737,19 @@ service cloud.firestore {
             || isAssignedInstructor(courseId)
             || isApprovedAdmin();
 
-          allow create, update, delete: if false;
+          allow create: if canSubmitAssignment(courseId, assignmentId, studentId)
+            && validStudentSubmission(request.resource.data, courseId, assignmentId, studentId)
+            && request.resource.data.createdAt == request.time;
+
+          allow update: if canSubmitAssignment(courseId, assignmentId, studentId)
+            && resource.data.studentId == studentId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status', 'notes', 'attachments', 'submittedAt', 'updatedAt'
+            ])
+            && validStudentSubmission(request.resource.data, courseId, assignmentId, studentId)
+            && request.resource.data.createdAt == resource.data.createdAt;
+
+          allow delete: if false;
 
 
           // =================================
@@ -631,7 +779,7 @@ service cloud.firestore {
           allow get: if (
               isApprovedStudent()
               && request.auth.uid == studentId
-              && resource.data.status == 'published'
+              && (resource == null || resource.data.status == 'published')
             )
             || isAssignedInstructor(courseId)
             || isApprovedAdmin();

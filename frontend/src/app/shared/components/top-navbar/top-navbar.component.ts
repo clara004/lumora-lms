@@ -1,4 +1,5 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Router } from '@angular/router';
 
 import { UserProfile } from '../../../core/models/user.model';
 import { getRoleDisplayLabel } from '../../../core/navigation/role-navigation';
@@ -10,6 +11,7 @@ import { getRoleDisplayLabel } from '../../../core/navigation/role-navigation';
   styleUrl: './top-navbar.component.scss',
 })
 export class TopNavbarComponent {
+  private readonly router = inject(Router);
   readonly profile = input<UserProfile | null>(null);
   readonly pageTitle = input<string>('Overview');
   readonly menuOpen = input<boolean>(false);
@@ -18,6 +20,8 @@ export class TopNavbarComponent {
 
   readonly menuToggle = output<void>();
   readonly signOutRequested = output<void>();
+  readonly searchTerm = signal('');
+  readonly darkMode = signal(false);
 
   readonly roleLabel = computed(() => {
     const current = this.profile();
@@ -32,5 +36,17 @@ export class TopNavbarComponent {
     if (!this.isSigningOut()) {
       this.signOutRequested.emit();
     }
+  }
+
+  onSearchKey(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && this.searchTerm().trim()) {
+      void this.router.navigate(['/student/courses'], { queryParams: { search: this.searchTerm().trim() } });
+    }
+  }
+
+  goAssignments(): void { void this.router.navigate(['/student/assignments']); }
+  toggleDarkMode(): void {
+    this.darkMode.update((enabled) => !enabled);
+    document.body.classList.toggle('student-dark', this.darkMode());
   }
 }

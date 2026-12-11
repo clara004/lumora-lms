@@ -2,6 +2,9 @@
 
 :root {
   --color-primary: #19365B;
+  --color-navy: #002043;
+  --color-ink: #191C1E;
+  --color-control: #F2F4F7;
   --color-primary-hover: #132A47;
   --color-secondary: #426B9A;
   --color-pale-blue: #DCE8F4;
@@ -26,9 +29,9 @@
   --shadow-card: 0 2px 8px rgba(25, 54, 91, 0.05);
   --shadow-drawer: 0 12px 32px rgba(23, 43, 69, 0.16);
 
-  --sidebar-width: 260px;
+  --sidebar-width: 248px;
   --topbar-height: 64px;
-  --content-max-width: 1120px;
+  --content-max-width: 1440px;
   --z-topbar: 20;
   --z-backdrop: 30;
   --z-sidebar: 40;

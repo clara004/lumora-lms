@@ -87,6 +87,13 @@
   font-size: 12px;
 }
 
+.sidebar__help { display:flex; align-items:center; gap:7px; padding:4px 0 12px; color:var(--color-text-secondary); font-size:12px; }
+.sidebar__help svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+.sidebar__student-card { display:grid; grid-template-columns:1fr auto; gap:4px 8px; padding:10px; border:1px solid var(--color-border); border-radius:8px; background:#f1f3f6; font-size:10px; }
+.sidebar__student-card b { color:var(--color-primary); }
+.sidebar__student-card span { padding:2px 5px; border-radius:4px; background:#b9d8ff; color:#19365b; }
+.sidebar__student-card small { grid-column:1/-1; color:var(--color-text-secondary); font-size:9px; }
+
 @media (max-width: 768px) {
   .sidebar {
     position: fixed;

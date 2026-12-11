@@ -17,6 +17,7 @@ describe('SidebarNavComponent', () => {
     fixture.componentRef.setInput('items', getNavigationForRole('student'));
     fixture.componentRef.setInput('roleLabel', 'Student');
     fixture.componentRef.setInput('homeRoute', '/student');
+    fixture.componentRef.setInput('profile', { role: 'student' });
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
@@ -24,8 +25,7 @@ describe('SidebarNavComponent', () => {
       a.textContent?.trim()
     );
 
-    expect(el.textContent).toContain('Student Workspace');
-    expect(links).toEqual(['Overview', 'Courses', 'Assignments', 'Grades']);
+    expect(links).toEqual(['Dashboard', 'Explore Courses', 'My Courses', 'Assignments', 'Grades & Progress', 'My Profile']);
   });
 
   it('applies open class when mobileOpen is true and emits closeRequested on close/escape/nav click', async () => {

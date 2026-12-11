@@ -2,6 +2,7 @@ import { Component, input, output } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { NavItem } from '../../../core/navigation/role-navigation';
+import { UserProfile } from '../../../core/models/user.model';
 import { BrandLogoComponent } from '../brand-logo/brand-logo.component';
 
 @Component({
@@ -16,6 +17,7 @@ export class SidebarNavComponent {
   readonly roleLabel = input<string>('');
   readonly homeRoute = input<string>('/');
   readonly mobileOpen = input<boolean>(false);
+  readonly profile = input<UserProfile | null>(null);
 
   readonly closeRequested = output<void>();
 

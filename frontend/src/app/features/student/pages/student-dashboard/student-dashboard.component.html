@@ -1,0 +1,36 @@
+<section class="student-page dashboard-page">
+  @if (loading()) { <div class="student-loading"><span class="spinner"></span>Loading your academic snapshot…</div> }
+  @else if (error()) { <div class="alert alert-error" role="alert">{{ error() }}</div> }
+  @else {
+    <header class="welcome-row">
+      <div><p class="eyebrow">{{ today | date:'EEEE, MMMM d, y' | uppercase }}</p><h1>Good morning, {{ name() }}</h1></div>
+      <div class="term-card"><span>Academic Term</span><strong>Current term</strong><a routerLink="/student/grades">Academic record ↗</a></div>
+    </header>
+    <section class="metric-grid" aria-label="Academic summary">
+      <article class="metric-card"><span>ENROLLED COURSES</span><strong>{{ courses().length }} Active</strong><a routerLink="/student/my-courses">View my courses →</a></article>
+      <article class="metric-card"><span>DEGREE PROGRESS</span><strong>{{ completedCredits() }} Completed</strong><small>Credits estimated from completed course percentages</small></article>
+      <article class="metric-card metric-alert"><span>PENDING TASKS</span><strong>{{ upcoming().length }} Due Soon</strong><a routerLink="/student/assignments">Review assignments →</a></article>
+      <article class="metric-card"><span>ACADEMIC STANDING</span><strong>{{ average() === null ? '—' : average() + '%' }}</strong><small>Calculated from published grades</small></article>
+    </section>
+    <section class="section-block">
+      <div class="section-heading"><h2>Continue Learning</h2><a routerLink="/student/my-courses">View all courses →</a></div>
+      @if (courses().length) {
+        <div class="course-grid">
+          @for (course of courses().slice(0, 3); track course.id) {
+            <article class="course-card">
+              <div class="course-art" [attr.data-code]="course.code"><img [src]="courseImage(course)" alt=""/><span>{{ course.code }}</span></div>
+              <div class="course-card__body"><small>{{ course.instructor }}</small><h3>{{ course.title }}</h3>@if(course.progress !== null){<div class="progress-caption"><span>Current milestone</span><b>{{ course.progress }}%</b></div><div class="progress"><span [style.width.%]="course.progress"></span></div>}<a class="student-button primary" [routerLink]="['/student/my-courses', course.id]">Continue Learning</a></div>
+            </article>
+          }
+        </div>
+      } @else { <div class="student-empty"><h3>No courses yet</h3><p>Explore the catalog and request enrollment in a published course.</p><a class="student-button primary" routerLink="/student/courses">Explore Courses</a></div> }
+    </section>
+    <section class="dashboard-bottom">
+      <div class="section-block"><div class="section-heading"><h2>Upcoming Assignments</h2><a routerLink="/student/assignments">All assignments →</a></div>
+        @if (upcoming().length) { @for (assignment of upcoming(); track assignment.id) { <article class="assignment-row"><div><b>{{ assignment.title }}</b><small>{{ assignment.courseTitle }} · {{ assignment.maxPoints }} pts</small></div><div class="assignment-date">{{ assignment.dueAt?.toDate() | date:'medium' }}</div><a class="student-button secondary" routerLink="/student/assignments">View Details</a></article> } }
+        @else { <div class="student-empty compact">You're all caught up. New work will appear here.</div> }
+      </div>
+      <div class="activity-card"><h2>Recent Activity</h2><p>{{ grades().length }} published grade{{ grades().length === 1 ? '' : 's' }} available</p><a routerLink="/student/grades">View grades and progress →</a></div>
+    </section>
+  }
+</section>

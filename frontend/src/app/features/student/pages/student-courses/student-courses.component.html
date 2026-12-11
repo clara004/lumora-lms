@@ -1,0 +1,128 @@
+<section class="student-page courses-page" aria-labelledby="courses-heading">
+  <header class="student-page-header">
+    <div><h1 id="courses-heading">{{ heading() }}</h1></div>
+    @if (mode() === 'mine') { <a class="student-button pale" routerLink="/student/courses">Explore Catalog</a> }
+  </header>
+
+  @if (actionMessage()) { <div class="alert alert-success" role="status">{{ actionMessage() }}</div> }
+  @if (error()) { <div class="alert alert-error" role="alert">{{ error() }}</div> }
+
+  @if (loading()) { <div class="student-loading"><span class="spinner"></span>Loading courses…</div> }
+  @else if (selected(); as course) {
+    <article class="course-detail">
+      <button type="button" class="back-link" (click)="selected.set(null)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6M9 12h11"/></svg>
+        Back to {{ mode() === 'mine' ? 'my courses' : 'catalog' }}
+      </button>
+      <div class="detail-banner">
+        @if (courseImage(course); as image) { <img [src]="image" [alt]="course.title" /> }
+        @else { <div class="image-unavailable">Course image unavailable</div> }
+        <span>{{ course.code }}</span>
+      </div>
+      <div class="detail-body">
+        <div class="detail-heading"><div><p class="eyebrow">{{ course.category }} · {{ course.credits }} credits</p><h2>{{ course.title }}</h2><p>{{ course.description || 'Course overview and learning resources.' }}</p></div><strong>{{ course.instructor }}</strong></div>
+        @if (course.prerequisites?.length) { <p class="prerequisite-note">Prerequisites: {{ course.prerequisites?.join(', ') }}</p> }
+        @if (course.enrollmentStatus === 'active') {
+          <h3>Learning Materials</h3>
+          @if (materialError()) { <div class="alert alert-error" role="alert">{{ materialError() }}</div> }
+          @if (detailLoading()) { <p>Loading course materials…</p> }
+          @else if (materials().length) { <div class="material-list">@for (material of materials(); track material.id) { <article><b>{{ material.title }}</b><p>{{ material.description }}</p>@for (file of material.attachments; track $index) { <button class="material-file" type="button" (click)="downloadMaterial(file)">{{ fileName(file) }}</button> }</article> }</div> }
+          @else { <div class="student-empty">No published materials are available yet.</div> }
+          <a class="student-button primary" [routerLink]="['/student/assignments']">View Course Assignments</a>
+        } @else if (course.enrollmentStatus === 'pending') { <button class="student-button secondary" type="button" disabled>Enrollment Request Pending</button> }
+        @else if (courseState(course) === 'prerequisites') { <button class="student-button secondary" type="button" disabled>Complete Prerequisites to Enroll</button> }
+        @else { <button class="student-button primary" type="button" (click)="requestEnrollment(course)">Request Enrollment</button> }
+      </div>
+    </article>
+  } @else {
+    <section class="course-tools" aria-label="Course search and filters">
+      <div class="tool-row">
+        <label class="course-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m16 16 4.2 4.2"/></svg>
+          <input type="search" [value]="search()" (input)="setSearch($any($event.target).value)" placeholder="Search by course name, code, or professor..." aria-label="Search courses" />
+        </label>
+        @if (mode() === 'catalog') {
+          <div class="catalog-controls">
+            <label class="sort-control"><span>Sort by:</span><select [value]="sortBy()" (change)="sortBy.set($any($event.target).value)"><option value="popular">Most Popular</option><option value="rating">Highest Rated</option><option value="name">Course Name</option></select></label>
+            <span class="control-divider" aria-hidden="true"></span>
+            <div class="view-toggle" aria-label="Course view">
+              <button type="button" [class.active]="viewMode() === 'grid'" [attr.aria-pressed]="viewMode() === 'grid'" aria-label="Grid view" (click)="viewMode.set('grid')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></button>
+              <button type="button" [class.active]="viewMode() === 'list'" [attr.aria-pressed]="viewMode() === 'list'" aria-label="List view" (click)="viewMode.set('list')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+            </div>
+          </div>
+        }
+      </div>
+      @if (mode() === 'catalog') {
+        <div class="category-list" aria-label="Filter by category">
+          @for (item of categories; track item) { <button type="button" [class.active]="category() === item" [attr.aria-pressed]="category() === item" (click)="setCategory(item)">{{ item }}</button> }
+        </div>
+      }
+    </section>
+
+    @if (visibleCourses().length) {
+      <div class="course-grid" [class.course-grid--list]="viewMode() === 'list'" [class.course-grid--mine]="mode() === 'mine'">
+        @for (course of visibleCourses(); track course.id) {
+          <article class="catalog-card">
+            <div class="catalog-card__media">
+              @if (courseImage(course); as image) { <img [src]="image" [alt]="course.title" loading="lazy" /> }
+              @else { <div class="image-unavailable">Course image unavailable</div> }
+              <span class="course-status" [class.course-status--enrolled]="courseState(course) === 'enrolled'" [class.course-status--prereq]="courseState(course) === 'prerequisites'" [class.course-status--pending]="courseState(course) === 'pending'">
+                @if (courseState(course) === 'enrolled') { <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3 3 7-7"/></svg>Enrolled }
+                @else if (courseState(course) === 'prerequisites') { <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 11h.01"/></svg>Prerequisites Required }
+                @else if (courseState(course) === 'pending') { Pending Review }
+                @else { Open for Enrollment }
+              </span>
+            </div>
+            <div class="catalog-card__body">
+              <div class="catalog-card__meta"><span>{{ course.code }}</span>
+                @if (ratingLabel(course); as rating) { <span class="course-rating">@if (hasRating(course)) { <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m8 1.3 1.9 4 4.4.6-3.2 3.1.8 4.4L8 11.3l-3.9 2.1.8-4.4L1.7 5.9l4.4-.6L8 1.3Z"/></svg> }{{ rating }}</span> }
+              </div>
+              <h2>{{ course.title }}</h2>
+              <p class="catalog-card__instructor">{{ course.instructor }} · {{ course.credits }} Credits</p>
+              <p class="catalog-card__description">{{ course.description }}</p>
+              @if (courseState(course) === 'enrolled') {
+                @if (progressPercent(course) !== null) { <div class="course-meter"><div class="course-meter__label"><span>Course Progress</span><b>{{ progressPercent(course) }}%</b></div><div class="meter-track"><span [style.width.%]="progressPercent(course)"></span></div></div> }
+              } @else if (courseState(course) === 'open' && capacityPercent(course) !== null) {
+                <div class="course-meter"><div class="course-meter__label"><span>Capacity</span><b>{{ course.seatsAvailable }} of {{ course.capacity }} seats available</b></div><div class="meter-track meter-track--capacity"><span [style.width.%]="capacityPercent(course)"></span></div></div>
+              } @else if (courseState(course) === 'prerequisites' && course.prerequisites?.length) {
+                <div class="prerequisite-row"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3 3 7-7"/></svg><span>Requires: {{ course.prerequisites?.join(', ') }}</span></div>
+              }
+              <div class="catalog-card__actions">
+                @if (courseState(course) === 'enrolled') { <button class="student-button secondary" type="button" (click)="openCourse(course.id)">View Course &amp; Syllabus <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11m-4-4 4 4-4 4"/></svg></button> }
+                @else if (courseState(course) === 'open') { <button class="student-button primary" type="button" (click)="requestEnrollment(course)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg>Request Enrollment</button> }
+                @else if (courseState(course) === 'prerequisites') { <button class="student-button secondary" type="button" (click)="openCourse(course.id)">View Details &amp; Prereqs <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3H3v10h10v-3M8 2h6v6m0-6L7 9"/></svg></button> }
+                @else { <button class="student-button secondary" type="button" disabled>Enrollment Request Pending</button><button class="text-button" type="button" (click)="cancelRequest(course)">Cancel Request</button> }
+              </div>
+            </div>
+          </article>
+        }
+        @if (mode() === 'catalog' && page() === 1 && category() === 'All Courses' && !search()) {
+          <aside class="guidance-card">
+            <span class="guidance-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 0 0-4.2 12.6V19h8.4v-3.4A7 7 0 0 0 12 3ZM9.5 22h5M9 8.5a3 3 0 0 1 5.2-1.9"/></svg></span>
+            <span class="guidance-eyebrow">Degree Planning</span><h2>Need Guidance with Electives?</h2>
+            <p>Schedule an academic advising session to review degree audits, prerequisite chains, and graduation milestones.</p>
+            <div class="advisor-slot"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="1"/><path d="M5 1v4M11 1v4M2 7h12"/></svg><span>Next open advisor slot<strong>Tomorrow at 10:30 AM (Online)</strong></span></div>
+            <button class="student-button guidance-button" type="button" (click)="showGuidanceMessage()">Book Advising Session <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="1"/><path d="M5 1v4M11 1v4M2 7h12"/></svg></button>
+          </aside>
+        }
+      </div>
+    } @else { <div class="student-empty"><h2>{{ mode() === 'mine' ? 'No enrolled courses yet' : 'No courses found' }}</h2><p>{{ mode() === 'mine' ? 'Browse the catalog and request a place in a published course.' : 'Try another search or category.' }}</p>@if (mode() === 'mine') { <a class="student-button primary" routerLink="/student/courses">Explore Courses</a> }</div> }
+
+    @if (mode() === 'mine' && pendingRequests().length) {
+      <section class="requests-panel"><div><p class="eyebrow">Enrollment Requests</p><h2>Awaiting Academic Sign-Off</h2></div>
+        <div class="requests-list">@for (course of pendingRequests(); track course.id) {
+          <article><div><b>{{ course.title }}</b><span>{{ course.code }} · {{ course.instructor }}</span></div><span class="request-status">Pending Review</span><button type="button" class="text-button" (click)="cancelRequest(course)">Cancel Request</button></article>
+        }</div>
+      </section>
+    }
+
+    @if (mode() === 'catalog') {
+      <footer class="catalog-footer"><span>Showing <b>{{ firstVisible() }}–{{ lastVisible() }}</b> of <b>{{ filtered().length }}</b> courses</span>
+        <nav class="pagination" aria-label="Course pages"><button type="button" aria-label="Previous page" [disabled]="page() <= 1" (click)="setPage(page() - 1)">‹ Previous</button>
+          @for (number of pageNumbers(); track number) { <button type="button" [class.active]="page() === number" [attr.aria-current]="page() === number ? 'page' : null" (click)="setPage(number)">{{ number }}</button> }
+          <button type="button" aria-label="Next page" [disabled]="page() >= pageCount()" (click)="setPage(page() + 1)">Next ›</button>
+        </nav>
+      </footer>
+    }
+  }
+</section>

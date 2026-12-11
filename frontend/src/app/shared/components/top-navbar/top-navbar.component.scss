@@ -19,6 +19,23 @@
   min-width: 0;
 }
 
+.student-global-search { display:flex;align-items:center;gap:10px;width:min(52vw,680px);height:40px;padding:0 12px;border:1px solid #e2e8f0;border-radius:7px;background:#f1f3f6;color:#334155; }
+.student-global-search svg { width:16px;height:16px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round; }
+.student-global-search input { width:100%;min-width:0;border:0;outline:0;background:transparent;font-size:11px; }
+.student-global-search kbd { color:#64748b;font-size:10px; }
+.student-topbar-icon { position:relative;display:grid;place-items:center;width:34px;height:36px;border:0;background:transparent;color:#475569;cursor:pointer; }
+.student-topbar-icon svg { width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round; }
+.topbar-divider { height:28px;border-left:1px solid #e2e8f0;margin:0 4px; }
+.student-profile-menu { position:relative; }
+.student-profile-menu summary { display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer; }
+.student-profile-menu summary::-webkit-details-marker { display:none; }
+.student-profile-menu summary img { width:30px;height:30px;border-radius:50%;object-fit:cover; }
+.student-profile-menu summary b,.student-profile-menu summary small { display:block;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.student-profile-menu summary b { color:#191c1e;font-size:10px; }.student-profile-menu summary small { color:#64748b;font-size:9px; }
+.student-profile-menu summary i { color:#64748b;font-style:normal;font-size:11px; }
+.student-profile-menu summary>svg { width:14px;height:14px;fill:none;stroke:#64748b;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round; }
+.student-profile-menu>button { position:absolute;right:0;top:40px;z-index:10;min-width:120px;padding:10px;border:1px solid #e2e8f0;border-radius:7px;background:#fff;text-align:left;font-size:11px;cursor:pointer;box-shadow:0 4px 16px #0002; }
+
 .topbar__menu-btn {
   display: none;
 }
@@ -81,4 +98,6 @@
   .topbar__user-name {
     display: none;
   }
+  .student-global-search { width:auto;flex:1; }
+  .student-profile-menu summary b,.student-profile-menu summary small,.student-profile-menu summary i { display:none; }
 }

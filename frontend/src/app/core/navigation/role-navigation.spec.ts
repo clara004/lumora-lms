@@ -4,16 +4,20 @@ describe('role-navigation', () => {
   it('returns expected student navigation items', () => {
     const items = getNavigationForRole('student');
     expect(items.map((item) => item.label)).toEqual([
-      'Overview',
-      'Courses',
+      'Dashboard',
+      'Explore Courses',
+      'My Courses',
       'Assignments',
-      'Grades',
+      'Grades & Progress',
+      'My Profile',
     ]);
     expect(items.map((item) => item.route)).toEqual([
       '/student',
       '/student/courses',
+      '/student/my-courses',
       '/student/assignments',
       '/student/grades',
+      '/student/profile',
     ]);
     expect(items[0].exact).toBe(true);
   });

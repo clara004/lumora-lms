@@ -24,9 +24,11 @@
   </div>
 
   @if (roleLabel(); as label) {
+    @if (profile()?.role !== 'student') {
     <div class="sidebar__role-section">
       <span class="sidebar__role-label">{{ label }} Workspace</span>
     </div>
+    }
   }
 
   <nav class="sidebar__nav" aria-label="Portal navigation">
@@ -64,6 +66,9 @@
                     />
                   </svg>
                 }
+                @case ('explore') {
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H19v15H5.5A1.5 1.5 0 0 0 4 20V5.5ZM4 18.5A1.5 1.5 0 0 1 5.5 17H19M8 8h7M8 11h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                }
                 @case ('assignments') {
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
                     <path
@@ -96,6 +101,9 @@
                     />
                   </svg>
                 }
+                @case ('profile') {
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                }
               }
             </span>
             <span>{{ item.label }}</span>
@@ -106,6 +114,9 @@
   </nav>
 
   <footer class="sidebar__footer">
-    <span>Lumora LMS</span>
+    @if (profile()?.role === 'student') {
+      <a class="sidebar__help" href="mailto:support@lumora.edu"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M8.2 7.5a1.9 1.9 0 1 1 3.2 1.4c-.9.8-1.4 1-1.4 2.1M10 13.8h.01"/></svg>Help &amp; Support</a>
+      <div class="sidebar__student-card"><b>{{ profile()?.displayName }}</b><span>Student</span><small>ID: {{ profile()?.studentNumber || 'Pending assignment' }}</small></div>
+    } @else { <span>Lumora LMS</span> }
   </footer>
 </aside>

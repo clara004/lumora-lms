@@ -88,10 +88,11 @@ describe('DashboardShellComponent', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Jane Student');
-    expect(el.textContent).toContain('Student Workspace');
-    expect(el.textContent).toContain('Courses');
+    expect(el.textContent).toContain('Dashboard');
+    expect(el.textContent).toContain('Explore Courses');
+    expect(el.textContent).toContain('My Courses');
     expect(el.textContent).toContain('Assignments');
-    expect(el.textContent).toContain('Grades');
+    expect(el.textContent).toContain('Grades & Progress');
   });
 
   it('toggles and closes mobile drawer via menu button, backdrop, and Escape key', () => {

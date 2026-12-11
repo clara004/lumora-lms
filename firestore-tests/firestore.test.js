@@ -291,6 +291,23 @@ before(async () => {
       }
     );
 
+    await setDoc(doc(db, 'courses/course-a/assignments/student-submission-test'), {
+      assignmentId: 'student-submission-test', courseId: 'course-a',
+      title: 'Student submission test', description: 'Submit before the deadline.',
+      maxPoints: 20, dueAt: Timestamp.fromDate(new Date('2027-01-15T12:00:00Z')),
+      status: 'published', createdBy: 'instructor-1',
+      createdAt: Timestamp.fromDate(new Date('2026-12-01T10:00:00Z')),
+      updatedAt: Timestamp.fromDate(new Date('2026-12-01T10:00:00Z'))
+    });
+    await setDoc(doc(db, 'courses/course-a/assignments/expired-assignment'), {
+      assignmentId: 'expired-assignment', courseId: 'course-a',
+      title: 'Expired assignment', description: 'Past deadline.', maxPoints: 20,
+      dueAt: Timestamp.fromDate(new Date('2026-01-15T12:00:00Z')),
+      status: 'published', createdBy: 'instructor-1',
+      createdAt: Timestamp.fromDate(new Date('2025-12-01T10:00:00Z')),
+      updatedAt: Timestamp.fromDate(new Date('2025-12-01T10:00:00Z'))
+    });
+
     // SUBMISSIONS
 
     await setDoc(doc(db, submissionPath()), {
@@ -897,7 +914,7 @@ test('Students can query published assignments when actively enrolled', async ()
     getDocs(assignmentsQuery)
   );
 
-  assert.equal(result.size, 1);
+  assert.equal(result.size, 3);
 });
 
 test('Unenrolled students cannot query assignments', async () => {
@@ -1415,14 +1432,88 @@ test('Students cannot create submissions directly', async () => {
 
   await assertFails(
     setDoc(
-      doc(db, submissionPath()),
+      doc(db, 'courses/course-a/assignments/student-submission-test/submissions/student-2'),
       {
         submissionId: 'fake-submission',
-        studentId: 'student-1',
-        status: 'submitted'
+        studentId: 'student-2', courseId: 'course-a', assignmentId: 'student-submission-test',
+        status: 'submitted', notes: '', attachments: [], submittedAt: serverTimestamp(),
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp()
       }
     )
   );
+});
+
+function validStudentSubmissionData(uid, assignmentId = 'student-submission-test') {
+  return { submissionId: uid, studentId: uid, courseId: 'course-a', assignmentId,
+    status: 'draft', notes: '', attachments: [], submittedAt: null,
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+}
+
+test('Students can create their own submission drafts before the deadline', async () => {
+  const db = authenticatedDb('student-1', 'student');
+  await assertSucceeds(setDoc(doc(db, 'courses/course-a/assignments/student-submission-test/submissions/student-1'), validStudentSubmissionData('student-1')));
+});
+
+test('Students cannot submit another student assignment or identity', async () => {
+  const db = authenticatedDb('student-1', 'student');
+  await assertDeniedCleanly(setDoc(doc(db, 'courses/course-a/assignments/student-submission-test/submissions/student-2'), validStudentSubmissionData('student-2')));
+});
+
+test('Students cannot create submission drafts after the deadline', async () => {
+  const db = authenticatedDb('student-1', 'student');
+  await assertFails(setDoc(doc(db, 'courses/course-a/assignments/expired-assignment/submissions/student-1'), validStudentSubmissionData('student-1', 'expired-assignment')));
+});
+
+test('Students can request enrollment for themselves in a published course', async () => {
+  const db = authenticatedDb('student-1', 'student');
+  await assertSucceeds(setDoc(doc(db, 'courses/course-b/enrollmentRequests/student-1'), {
+    requestId: 'student-1', studentId: 'student-1', courseId: 'course-b', status: 'pending',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+});
+
+test('Students cannot request enrollment for someone else', async () => {
+  const db = authenticatedDb('student-1', 'student');
+  await assertDeniedCleanly(setDoc(doc(db, 'courses/course-b/enrollmentRequests/student-2'), {
+    requestId: 'student-2', studentId: 'student-2', courseId: 'course-b', status: 'pending',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+});
+
+test('Students cannot request enrollment in a course they already joined', async () => {
+  const db = authenticatedDb('student-1', 'student');
+  await assertDeniedCleanly(setDoc(doc(db, 'courses/course-a/enrollmentRequests/student-1'), {
+    requestId: 'student-1', studentId: 'student-1', courseId: 'course-a', status: 'pending',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+});
+
+test('Students cannot request enrollment in an unpublished course', async () => {
+  const db = authenticatedDb('student-1', 'student');
+  await assertDeniedCleanly(setDoc(doc(db, 'courses/course-draft/enrollmentRequests/student-1'), {
+    requestId: 'student-1', studentId: 'student-1', courseId: 'course-draft', status: 'pending',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+});
+
+test('Students can cancel and renew their own enrollment request', async () => {
+  const db=authenticatedDb('student-1','student');
+  const ref=doc(db,'courses/course-b/enrollmentRequests/student-1');
+  await assertSucceeds(updateDoc(ref,{status:'cancelled',updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(ref,{status:'pending',updatedAt:serverTimestamp()}));
+});
+
+test('Students cannot write to course records', async () => {
+  const db=authenticatedDb('student-1','student');
+  await assertDeniedCleanly(updateDoc(doc(db,'courses/course-a'),{title:'Changed course'}));
+});
+
+test('Students can save only their own allowed notification preferences', async () => {
+  const db=authenticatedDb('student-1','student');
+  const data={courseAnnouncements:true,newMaterials:true,assignmentDeadlines:false,gradePublication:true,platformUpdates:false,updatedAt:serverTimestamp()};
+  await assertSucceeds(setDoc(doc(db,'studentPreferences/student-1'),data));
+  await assertDeniedCleanly(setDoc(doc(db,'studentPreferences/student-2'),data));
+  await assertDeniedCleanly(setDoc(doc(db,'studentPreferences/student-1'),{...data,role:'admin'}));
 });
 
 test('Students cannot read another student submission revisions', async () => {

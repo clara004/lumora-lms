@@ -3,12 +3,17 @@ import {
   Firestore,
   QueryConstraint,
   Timestamp,
+  doc,
   collection,
   getDocs,
   orderBy,
   query,
+  runTransaction,
+  serverTimestamp,
+  updateDoc,
   where,
 } from '@angular/fire/firestore';
+import { Auth } from '@angular/fire/auth';
 import { Functions, httpsCallable } from '@angular/fire/functions';
 
 import {
@@ -47,6 +52,7 @@ export const ADMIN_USERS_GATEWAY = new InjectionToken<AdminUsersGateway>(
 })
 export class AdminUsersService {
   private readonly firestore = inject(Firestore);
+  private readonly auth = inject(Auth);
   private readonly functions = inject(Functions);
   private readonly customGateway = inject(ADMIN_USERS_GATEWAY, { optional: true });
 
@@ -64,26 +70,51 @@ export class AdminUsersService {
     targetUid: string,
     institutionalIdReviewed = false
   ): Promise<AdminUserMutationResult> {
-    return this.invokeCallable<
-      { targetUid: string; institutionalIdReviewed?: boolean },
-      AdminUserMutationResult
-    >('approveStudent', {
-      targetUid,
-      ...(institutionalIdReviewed ? { institutionalIdReviewed: true } : {}),
+    const adminUid = this.auth.currentUser?.uid;
+    if (!adminUid) return Promise.reject(new Error('Your session has expired. Please sign in again.'));
+    const userRef = doc(this.firestore, 'users', targetUid);
+    const counterRef = doc(this.firestore, 'systemCounters', 'studentNumbers');
+    return runTransaction(this.firestore, async (transaction) => {
+      const userSnap = await transaction.get(userRef);
+      const counterSnap = await transaction.get(counterRef);
+      if (!userSnap.exists() || userSnap.data()['role'] !== 'student' || userSnap.data()['status'] !== 'pending') {
+        throw new Error('Only pending student registrations can be approved.');
+      }
+      const user = userSnap.data();
+      const counter = counterSnap.exists() ? counterSnap.data() : {};
+      const year = new Date().getUTCFullYear();
+      const sequence = (counter['year'] === year && Number.isInteger(counter['lastSequence']) ? counter['lastSequence'] : 0) + 1;
+      const studentNumber = typeof user['studentNumber'] === 'string'
+        ? user['studentNumber']
+        : `LM-${year}-${String(sequence).padStart(5, '0')}`;
+      const idVerified = Boolean(user['institutionalId'] && institutionalIdReviewed);
+      if (!user['studentNumber']) {
+        transaction.set(counterRef, { year, lastSequence: sequence, updatedAt: serverTimestamp() });
+      }
+      transaction.update(userRef, {
+        status: 'approved', studentNumber,
+        institutionalIdVerified: idVerified,
+        institutionalIdVerifiedAt: idVerified ? serverTimestamp() : null,
+        institutionalIdVerifiedBy: idVerified ? adminUid : null,
+        reviewedAt: serverTimestamp(), reviewedBy: adminUid,
+        updatedAt: serverTimestamp(),
+      });
+      return { ok: true, uid: targetUid, role: 'student', status: 'approved', studentNumber, auditLogId: '' };
     });
   }
 
-  rejectStudent(
+  async rejectStudent(
     targetUid: string,
     reason?: string
   ): Promise<AdminUserMutationResult> {
-    return this.invokeCallable<
-      { targetUid: string; reason?: string },
-      AdminUserMutationResult
-    >('rejectStudent', {
-      targetUid,
-      ...(reason?.trim() ? { reason: reason.trim() } : {}),
+    const adminUid = this.auth.currentUser?.uid;
+    if (!adminUid) return Promise.reject(new Error('Your session has expired. Please sign in again.'));
+    const userRef = doc(this.firestore, 'users', targetUid);
+    await updateDoc(userRef, {
+      status: 'rejected', reviewedAt: serverTimestamp(), reviewedBy: adminUid,
+      updatedAt: serverTimestamp(), ...(reason?.trim() ? { rejectionReason: reason.trim() } : {}),
     });
+    return { ok: true, uid: targetUid, role: 'student', status: 'rejected', studentNumber: null, auditLogId: '' };
   }
 
   suspendUser(
