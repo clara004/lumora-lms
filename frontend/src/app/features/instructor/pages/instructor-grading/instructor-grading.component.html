@@ -1,0 +1,226 @@
+<section class="instructor-page">
+  <header class="inst-header">
+    <div>
+      <p class="inst-eyebrow">Instructor Workspace</p>
+      <h1>Submissions &amp; Grading</h1>
+      <p class="inst-subtitle">Review student submissions, provide qualitative feedback, and publish grades with audit history.</p>
+    </div>
+    <div class="inst-actions">
+      <button type="button" class="btn btn-secondary btn-sm" (click)="exportCsv()" [disabled]="queue().length === 0">
+        Export CSV
+      </button>
+    </div>
+  </header>
+
+  @if (error(); as err) {
+    <div class="alert alert-error" role="alert">{{ err }}</div>
+  }
+  @if (notice(); as msg) {
+    <div class="alert alert-success" role="status">{{ msg }}</div>
+  }
+
+  <div class="inst-kpi-grid">
+    <article class="inst-kpi-card">
+      <span>Enrolled</span>
+      <strong>{{ stats().enrolled }}</strong>
+      <small>Students in cohort</small>
+    </article>
+    <article class="inst-kpi-card">
+      <span>Submitted</span>
+      <strong>{{ stats().submitted }}</strong>
+      <small>Turned in for evaluation</small>
+    </article>
+    <article class="inst-kpi-card">
+      <span>Awaiting Grading</span>
+      <strong>{{ stats().awaiting }}</strong>
+      <small>Pending instructor review</small>
+    </article>
+    <article class="inst-kpi-card">
+      <span>Published Grades</span>
+      <strong>{{ stats().graded }}</strong>
+      <small>Visible to students</small>
+    </article>
+  </div>
+
+  <div class="inst-toolbar">
+    <div class="inst-filters">
+      <select aria-label="Select course" class="form-input" [ngModel]="selectedCourseId()" (ngModelChange)="onCourseChange($event)">
+        @for (c of courses(); track c.id) {
+          <option [value]="c.id">{{ c.code }} — {{ c.title }}</option>
+        }
+      </select>
+      <select aria-label="Select assignment" class="form-input" [ngModel]="selectedAssignmentId()" (ngModelChange)="onAssignmentChange($event)">
+        @for (a of assignments(); track a.id) {
+          <option [value]="a.id">{{ a.title }} ({{ a.maxPoints }} pts)</option>
+        }
+      </select>
+    </div>
+
+    <div class="inst-tabs">
+      @for (tab of ['all', 'awaiting', 'graded', 'late', 'missing']; track tab) {
+        <button type="button" class="inst-tab" [class.active]="filter() === tab" (click)="filter.set($any(tab))">
+          {{ tab === 'all' ? 'All' : tab }}
+        </button>
+      }
+    </div>
+
+    <div class="inst-filters">
+      <input type="search" class="form-input" placeholder="Search student name or ID..." [ngModel]="search()" (ngModelChange)="search.set($event)" />
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="inst-loading" role="status">
+      <span class="spinner" aria-hidden="true"></span>
+      <span>Loading submission queue...</span>
+    </div>
+  } @else if (!selectedAssignment()) {
+    <div class="inst-empty">
+      <h3>No assignment selected</h3>
+      <p>Select a course with published assignments to review student submissions.</p>
+    </div>
+  } @else {
+    <div class="inst-split">
+      <div class="inst-card">
+        <div class="inst-card__head">
+          <h2>Queue Roster ({{ filteredRows().length }})</h2>
+          <small>Due {{ selectedAssignment()!.dueAt?.toDate() | date: 'mediumDate' }}</small>
+        </div>
+
+        @if (filteredRows().length === 0) {
+          <p class="inst-subtitle">No students match the selected filter.</p>
+        } @else {
+          <div class="inst-table-wrap">
+            <table class="inst-table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Submitted</th>
+                  <th>Status</th>
+                  <th>Grade</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of filteredRows(); track row.studentId) {
+                  <tr [class.selected]="selectedRow()?.studentId === row.studentId">
+                    <td>
+                      <strong>{{ row.displayName }}</strong><br />
+                      <small>{{ row.studentNumber || row.studentId }}</small>
+                    </td>
+                    <td>{{ row.submittedAt ? (row.submittedAt.toDate() | date: 'short') : '—' }}</td>
+                    <td><span class="inst-badge" [class]="'inst-badge--' + row.submissionStatus">{{ row.submissionStatus }}</span></td>
+                    <td>{{ row.score !== null ? row.score + ' / ' + row.maxPoints : '— / ' + row.maxPoints }}</td>
+                    <td>
+                      <button type="button" class="btn btn-secondary btn-sm" (click)="selectStudent(row)">
+                        {{ selectedRow()?.studentId === row.studentId ? 'Active' : 'Review' }}
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+
+      <div class="inst-card">
+        @if (selectedRow(); as row) {
+          <div class="inst-card__head">
+            <div>
+              <h2>{{ row.displayName }}</h2>
+              <p class="inst-subtitle">{{ row.email }} · {{ row.studentNumber || row.studentId }}</p>
+            </div>
+            <span class="inst-badge" [class]="'inst-badge--' + row.gradeStatus">{{ row.gradeStatus }}</span>
+          </div>
+
+          <div class="info-box">
+            <div class="info-row">
+              <span class="info-label">Submission status</span>
+              <span class="info-value">{{ row.submissionStatus }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">Submitted at</span>
+              <span class="info-value">{{ row.submittedAt ? (row.submittedAt.toDate() | date: 'medium') : 'Not submitted' }}</span>
+            </div>
+            @if (row.notes) {
+              <div style="margin-top: 8px;">
+                <span class="info-label">Student Notes:</span>
+                <p style="margin: 4px 0 0;">{{ row.notes }}</p>
+              </div>
+            }
+            @if (row.assessmentAnswers) {
+              <div style="margin-top: 8px;">
+                <span class="info-label">Assessment Answers:</span>
+                <pre style="white-space: pre-wrap; margin: 4px 0 0;">{{ formatAssessmentAnswers(row.assessmentAnswers) }}</pre>
+              </div>
+            }
+            @if (row.attachments.length > 0) {
+              <div style="margin-top: 8px;">
+                <span class="info-label">Attached Files:</span>
+                @for (f of row.attachments; track f.fileId) {
+                  <button type="button" class="auth-link" (click)="downloadAttachment(f)">• {{ f.fileName }}</button>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="auth-form">
+            <div class="inst-form-grid">
+              <div class="form-field">
+                <label class="form-label" for="grade-score">Score (Max {{ selectedAssignment()!.maxPoints }})</label>
+                <input
+                  id="grade-score"
+                  type="number"
+                  min="0"
+                  [max]="selectedAssignment()!.maxPoints"
+                  class="form-input"
+                  [ngModel]="scoreInput()"
+                  (ngModelChange)="scoreInput.set($event)"
+                />
+              </div>
+              <div class="form-field">
+                <span class="form-label">Computed Standing</span>
+                <div class="info-box" style="margin: 0; padding: 9px 12px;">
+                  <strong>{{ livePercent() }}% · Grade {{ liveLetter() }}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="grade-feedback">Instructor Qualitative Feedback</label>
+              <textarea
+                id="grade-feedback"
+                rows="4"
+                class="form-input"
+                placeholder="Provide constructive feedback for the student..."
+                [ngModel]="feedbackInput()"
+                (ngModelChange)="feedbackInput.set($event)"
+              ></textarea>
+            </div>
+
+            <div class="inst-actions">
+              <button type="button" class="btn btn-secondary btn-sm" (click)="insertSnippet('Strong analytical structure and clear justification.')">
+                + Strong Analysis
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" (click)="insertSnippet('Please expand edge-case validation and cite rubric criteria.')">
+                + Needs Edge Cases
+              </button>
+            </div>
+
+            <div class="inst-actions">
+              <button type="button" class="btn btn-secondary" (click)="saveEvaluation(false)" [disabled]="saving()">
+                Save Draft
+              </button>
+              <button type="button" class="btn btn-primary" (click)="saveEvaluation(true)" [disabled]="saving()">
+                {{ saving() ? 'Publishing...' : 'Publish Grade' }}
+              </button>
+            </div>
+          </div>
+        } @else {
+          <p class="inst-subtitle">Select a student from the queue to review their submission and publish a grade.</p>
+        }
+      </div>
+    </div>
+  }
+</section>

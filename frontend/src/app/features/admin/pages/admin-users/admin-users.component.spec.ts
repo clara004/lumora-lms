@@ -33,6 +33,10 @@ describe('AdminUsersComponent', () => {
     suspendUser: ReturnType<typeof vi.fn>;
     restoreUser: ReturnType<typeof vi.fn>;
     promoteToInstructor: ReturnType<typeof vi.fn>;
+    listApprovedStudents: ReturnType<typeof vi.fn>;
+    listAssignableCourses: ReturnType<typeof vi.fn>;
+    listCourseEnrollments: ReturnType<typeof vi.fn>;
+    assignStudentToCourse: ReturnType<typeof vi.fn>;
     mapError: ReturnType<typeof vi.fn>;
   };
 
@@ -79,6 +83,10 @@ describe('AdminUsersComponent', () => {
         studentNumber: 'LM-2026-00001',
         auditLogId: 'log-5',
       }),
+      listApprovedStudents: vi.fn().mockResolvedValue([makeUser({ status: 'approved' })]),
+      listAssignableCourses: vi.fn().mockResolvedValue([{ id: 'course-1', title: 'HCI', code: 'CS-412' }]),
+      listCourseEnrollments: vi.fn().mockResolvedValue([]),
+      assignStudentToCourse: vi.fn().mockResolvedValue(undefined),
       mapError: vi.fn().mockReturnValue('Admin operation failed.'),
     };
 
@@ -102,6 +110,40 @@ describe('AdminUsersComponent', () => {
     });
     expect(fixture.nativeElement.textContent).toContain('Jane Student');
     expect(fixture.nativeElement.textContent).toContain('student-1@example.com');
+  });
+
+  it('loads approved students and published course enrollment roster', async () => {
+    adminUsersServiceMock.listCourseEnrollments.mockResolvedValueOnce([{
+      studentId: 'student-1',
+      courseId: 'course-1',
+      status: 'active',
+      studentName: 'Jane Student',
+      studentEmail: 'student-1@example.com',
+      assignedBy: 'admin-1',
+    }]);
+    const fixture = TestBed.createComponent(AdminUsersComponent);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(adminUsersServiceMock.listApprovedStudents).toHaveBeenCalledOnce();
+    expect(adminUsersServiceMock.listAssignableCourses).toHaveBeenCalledOnce();
+    expect(adminUsersServiceMock.listCourseEnrollments).toHaveBeenCalledWith('course-1');
+    expect(fixture.nativeElement.textContent).toContain('Course Assignments');
+    expect(fixture.nativeElement.textContent).toContain('Jane Student');
+  });
+
+  it('assigns the selected student and reloads the course roster', async () => {
+    const fixture = TestBed.createComponent(AdminUsersComponent);
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    component.selectedAssignmentStudentId.set('student-1');
+    component.selectedAssignmentCourseId.set('course-1');
+
+    await component.assignSelectedStudent();
+
+    expect(adminUsersServiceMock.assignStudentToCourse).toHaveBeenCalledWith('student-1', 'course-1');
+    expect(adminUsersServiceMock.listCourseEnrollments).toHaveBeenCalledWith('course-1');
+    expect(component.assignmentSuccess()).toContain('Assigned Jane Student to HCI');
   });
 
   it('requires confirmation and institutional ID review checkbox before approving a student with an institutional ID', async () => {

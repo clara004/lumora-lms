@@ -137,7 +137,8 @@ export class StudentCoursesComponent implements OnInit {
   async downloadMaterial(file: unknown): Promise<void> {
     const path = typeof file === 'object' && file !== null && 'storagePath' in file ? String((file as {storagePath:unknown}).storagePath) : '';
     if (!path) { this.materialError.set('This course item does not have a file attached.'); return; }
-    try { const url=await this.storage.getDownloadUrl(path); window.open(url,'_blank','noopener'); }
+    const name = this.fileName(file);
+    try { await this.storage.downloadFile(path, name); }
     catch (error) { this.materialError.set(error instanceof Error ? error.message : 'The material could not be opened.'); }
   }
 

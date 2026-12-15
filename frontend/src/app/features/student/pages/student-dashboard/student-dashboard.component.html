@@ -19,7 +19,7 @@
           @for (course of courses().slice(0, 3); track course.id) {
             <article class="course-card">
               <div class="course-art" [attr.data-code]="course.code"><img [src]="courseImage(course)" alt=""/><span>{{ course.code }}</span></div>
-              <div class="course-card__body"><small>{{ course.instructor }}</small><h3>{{ course.title }}</h3>@if(course.progress !== null){<div class="progress-caption"><span>Current milestone</span><b>{{ course.progress }}%</b></div><div class="progress"><span [style.width.%]="course.progress"></span></div>}<a class="student-button primary" [routerLink]="['/student/my-courses', course.id]">Continue Learning</a></div>
+              <div class="course-card__body"><small>{{ course.instructor }}</small><h3>{{ course.title }}</h3>@if(progressFor(course.id);as progress){<div class="progress-caption"><span>{{ progress.completionStatus }} · {{ progress.submittedActivities }}/{{ progress.totalActivities }} activities</span><b>{{ progress.completionPercent }}%</b></div><div class="progress"><span [style.width.%]="progress.completionPercent"></span></div>}<a class="student-button primary" [routerLink]="['/student/my-courses', course.id]">Continue Learning</a></div>
             </article>
           }
         </div>

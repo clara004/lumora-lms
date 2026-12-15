@@ -10,7 +10,11 @@ import {
   UserStatus,
 } from '../../../../core/models/user.model';
 import { getRoleDisplayLabel } from '../../../../core/navigation/role-navigation';
-import { AdminUsersService } from '../../../../core/services/admin-users.service';
+import {
+  AdminUsersService,
+  AssignableCourse,
+  CourseEnrollment,
+} from '../../../../core/services/admin-users.service';
 import { AuthService } from '../../../../core/services/auth.service';
 import { EmptyStateComponent } from '../../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
@@ -71,6 +75,16 @@ export class AdminUsersComponent implements OnInit {
   readonly actionError = signal<string | null>(null);
   readonly successMessage = signal<string | null>(null);
 
+  readonly assignableStudents = signal<UserProfile[]>([]);
+  readonly assignableCourses = signal<AssignableCourse[]>([]);
+  readonly courseEnrollments = signal<CourseEnrollment[]>([]);
+  readonly selectedAssignmentStudentId = signal('');
+  readonly selectedAssignmentCourseId = signal('');
+  readonly assignmentLoading = signal(false);
+  readonly assignmentSaving = signal(false);
+  readonly assignmentError = signal<string | null>(null);
+  readonly assignmentSuccess = signal<string | null>(null);
+
   readonly currentAdminUid = computed(() => this.authService.currentUser?.uid ?? null);
 
   readonly filteredUsers = computed(() => {
@@ -101,7 +115,76 @@ export class AdminUsersComponent implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
-    await this.loadUsers();
+    await Promise.all([this.loadUsers(), this.loadAssignmentOptions()]);
+  }
+
+  async loadAssignmentOptions(): Promise<void> {
+    this.assignmentLoading.set(true);
+    this.assignmentError.set(null);
+    try {
+      const [students, courses] = await Promise.all([
+        this.adminUsersService.listApprovedStudents(),
+        this.adminUsersService.listAssignableCourses(),
+      ]);
+      this.assignableStudents.set(students);
+      this.assignableCourses.set(courses);
+      const selectedCourseId = this.selectedAssignmentCourseId() || courses[0]?.id || '';
+      this.selectedAssignmentCourseId.set(selectedCourseId);
+      if (selectedCourseId) {
+        await this.loadCourseEnrollments(selectedCourseId);
+      } else {
+        this.courseEnrollments.set([]);
+      }
+    } catch (error) {
+      this.assignmentError.set(this.adminUsersService.mapError(error));
+    } finally {
+      this.assignmentLoading.set(false);
+    }
+  }
+
+  async onAssignmentCourseChange(courseId: string): Promise<void> {
+    this.selectedAssignmentCourseId.set(courseId);
+    this.assignmentSuccess.set(null);
+    if (!courseId) {
+      this.courseEnrollments.set([]);
+      return;
+    }
+    await this.loadCourseEnrollments(courseId);
+  }
+
+  async assignSelectedStudent(): Promise<void> {
+    const studentId = this.selectedAssignmentStudentId();
+    const courseId = this.selectedAssignmentCourseId();
+    if (!studentId || !courseId || this.assignmentSaving()) return;
+
+    this.assignmentSaving.set(true);
+    this.assignmentError.set(null);
+    this.assignmentSuccess.set(null);
+    try {
+      await this.adminUsersService.assignStudentToCourse(studentId, courseId);
+      const student = this.assignableStudents().find((candidate) => candidate.uid === studentId);
+      const course = this.assignableCourses().find((candidate) => candidate.id === courseId);
+      this.assignmentSuccess.set(
+        `Assigned ${student?.displayName || student?.email || studentId} to ${course?.title || courseId}.`,
+      );
+      await this.loadCourseEnrollments(courseId);
+    } catch (error) {
+      this.assignmentError.set(this.adminUsersService.mapError(error));
+    } finally {
+      this.assignmentSaving.set(false);
+    }
+  }
+
+  private async loadCourseEnrollments(courseId: string): Promise<void> {
+    this.assignmentLoading.set(true);
+    this.assignmentError.set(null);
+    try {
+      this.courseEnrollments.set(await this.adminUsersService.listCourseEnrollments(courseId));
+    } catch (error) {
+      this.assignmentError.set(this.adminUsersService.mapError(error));
+    } finally {
+      this.assignmentLoading.set(false);
+    }
   }
 
   async loadUsers(): Promise<void> {

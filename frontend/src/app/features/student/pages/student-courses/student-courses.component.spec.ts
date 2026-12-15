@@ -3,6 +3,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of } from 'rxjs';
 import { AuthService } from '../../../../core/services/auth.service';
 import { StudentCourse, StudentLearningService } from '../../../../core/services/student-learning.service';
+import { STUDENT_STORAGE } from '../../../../core/services/student-storage.service';
 import { StudentCoursesComponent } from './student-courses.component';
 
 describe('StudentCoursesComponent', () => {
@@ -21,6 +22,7 @@ describe('StudentCoursesComponent', () => {
         provideRouter([]),
         { provide: AuthService, useValue: { currentUser: { uid: 'student-1' } } },
         { provide: StudentLearningService, useValue: learning },
+        { provide: STUDENT_STORAGE, useValue: { uploadSubmissionFile: vi.fn(), uploadMaterialFile: vi.fn(), downloadFile: vi.fn(), deleteFile: vi.fn() } },
         { provide: ActivatedRoute, useValue: {
           data: of({ studentCourseMode: 'catalog' }),
           queryParamMap: of(convertToParamMap({})),

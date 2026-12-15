@@ -1,0 +1,182 @@
+<section class="instructor-page">
+  <header class="inst-header">
+    <div>
+      <p class="inst-eyebrow">{{ today | date: 'EEEE, MMMM d, y' }}</p>
+      <h1>Good morning, {{ firstName() }}</h1>
+      <p class="inst-subtitle">
+        Manage your courses, publish learning materials, review submissions, and track cohort progress.
+      </p>
+    </div>
+    <div class="inst-actions">
+      <a routerLink="/instructor/courses" [queryParams]="{ create: '1' }" class="btn btn-primary btn-sm">
+        + Create Course
+      </a>
+      <a routerLink="/instructor/assignments" [queryParams]="{ create: '1' }" class="btn btn-secondary btn-sm">
+        + Add Assignment
+      </a>
+      <a routerLink="/instructor/grading" class="btn btn-secondary btn-sm">
+        Grading Console
+      </a>
+    </div>
+  </header>
+
+  @if (error(); as err) {
+    <div class="alert alert-error" role="alert">{{ err }}</div>
+  }
+
+  @if (loading()) {
+    <div class="inst-loading" role="status">
+      <span class="spinner" aria-hidden="true"></span>
+      <span>Loading instructor workspace...</span>
+    </div>
+  } @else {
+    <div class="inst-kpi-grid">
+      <article class="inst-kpi-card">
+        <span>Active Courses</span>
+        <strong>{{ publishedCourses().length }}</strong>
+        <small>{{ draftCourses().length }} in draft preparation</small>
+      </article>
+      <article class="inst-kpi-card">
+        <span>Total Students</span>
+        <strong>{{ totalEnrolled() }}</strong>
+        <small>Across {{ courses().length }} assigned course(s)</small>
+      </article>
+      <article class="inst-kpi-card">
+        <span>Awaiting Grading</span>
+        <strong>{{ totalPendingSubmissions() }}</strong>
+        <small>Submitted tasks pending review</small>
+      </article>
+      <article class="inst-kpi-card">
+        <span>Upcoming Deadlines</span>
+        <strong>{{ upcomingDeadlines().length }}</strong>
+        <small>Published assignments due soon</small>
+      </article>
+    </div>
+
+    <div class="inst-split">
+      <div class="inst-list">
+        <div class="inst-card">
+          <div class="inst-card__head">
+            <h2>My Courses</h2>
+            <a routerLink="/instructor/courses" class="auth-link">View All Courses →</a>
+          </div>
+
+          @if (courses().length === 0) {
+            <div class="inst-empty">
+              <h3>No courses assigned yet</h3>
+              <p>Create your first course to start adding modules, materials, and assessments.</p>
+              <a routerLink="/instructor/courses" [queryParams]="{ create: '1' }" class="btn btn-primary btn-sm">
+                Create Course
+              </a>
+            </div>
+          } @else {
+            <div class="inst-grid-2">
+              @for (course of courses().slice(0, 4); track course.id) {
+                <article class="inst-course-card">
+                  <div class="inst-course-card__media">
+                    <img [src]="course.imageUrl" [alt]="course.title" />
+                  </div>
+                  <div class="inst-course-card__body">
+                    <div class="inst-course-card__meta">
+                      <span>{{ course.code }} · {{ course.term }}</span>
+                      <span class="inst-badge" [class]="'inst-badge--' + course.status">{{ course.status }}</span>
+                    </div>
+                    <h3>{{ course.title }}</h3>
+                    <p class="inst-course-card__desc">{{ course.description || 'No description provided yet.' }}</p>
+                    <div class="inst-course-card__footer">
+                      <a [routerLink]="['/instructor/courses', course.id]" class="btn btn-primary btn-sm">
+                        Manage Course
+                      </a>
+                      <a routerLink="/instructor/courses" class="btn btn-secondary btn-sm">
+                        Progress
+                      </a>
+                    </div>
+                  </div>
+                </article>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="inst-card">
+          <div class="inst-card__head">
+            <h2>Pending Submissions &amp; Evaluation Queue</h2>
+            <a routerLink="/instructor/grading" class="auth-link">Open Grading →</a>
+          </div>
+
+          @if (pendingQueue().length === 0) {
+            <p class="inst-subtitle">No student submissions awaiting review right now.</p>
+          } @else {
+            <div class="inst-list">
+              @for (item of pendingQueue(); track item.assignment.id) {
+                <div class="inst-list-item">
+                  <div>
+                    <h4>{{ item.assignment.title }}</h4>
+                    <p>
+                      {{ item.course.code }} · {{ item.pendingCount }} awaiting review ·
+                      {{ item.submittedCount }} / {{ item.enrolledCount }} submitted
+                    </p>
+                  </div>
+                  <a
+                    routerLink="/instructor/grading"
+                    [queryParams]="{ courseId: item.course.id, assignmentId: item.assignment.id }"
+                    class="btn btn-primary btn-sm"
+                  >
+                    Grade Submissions
+                  </a>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="inst-list">
+        <div class="inst-card">
+          <div class="inst-card__head">
+            <h2>Upcoming Deadlines</h2>
+            <a routerLink="/instructor/assignments" class="auth-link">Manage →</a>
+          </div>
+
+          @if (upcomingDeadlines().length === 0) {
+            <p class="inst-subtitle">No upcoming published assignment deadlines.</p>
+          } @else {
+            <div class="inst-list">
+              @for (item of upcomingDeadlines(); track item.assignment.id) {
+                <div class="inst-list-item">
+                  <div>
+                    <h4>{{ item.assignment.title }}</h4>
+                    <p>
+                      {{ item.courseCode }} · Due {{ item.assignment.dueAt?.toDate() | date: 'medium' }}
+                    </p>
+                  </div>
+                  <span class="inst-badge inst-badge--published">{{ item.assignment.maxPoints }} pts</span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="inst-card">
+          <div class="inst-card__head">
+            <h2>Quick Teaching Actions</h2>
+          </div>
+          <div class="action-stack">
+            <a routerLink="/instructor/materials" class="btn btn-secondary btn-full">
+              Add &amp; Organize Course Materials
+            </a>
+            <a routerLink="/instructor/assignments" class="btn btn-secondary btn-full">
+              Create Assignment or Quiz Assessment
+            </a>
+            <a routerLink="/instructor/courses" class="btn btn-secondary btn-full">
+              Monitor Student Progress &amp; At-Risk Cohort
+            </a>
+            <a routerLink="/instructor/profile" class="btn btn-secondary btn-full">
+              Faculty Profile &amp; Notification Settings
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+</section>

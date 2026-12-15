@@ -1,0 +1,196 @@
+<section class="instructor-page">
+  <header class="inst-header">
+    <div>
+      <p class="inst-eyebrow">Instructor Workspace</p>
+      <h1>Course Materials</h1>
+      <p class="inst-subtitle">Add, organize, and publish lectures, slides, readings, and multimedia links.</p>
+    </div>
+    <div class="inst-actions">
+      <button
+        type="button"
+        class="btn btn-primary btn-sm"
+        (click)="openCreateModal()"
+        [disabled]="!selectedCourseId()"
+      >
+        + Add Learning Material
+      </button>
+    </div>
+  </header>
+
+  @if (error(); as err) {
+    <div class="alert alert-error" role="alert">{{ err }}</div>
+  }
+  @if (notice(); as msg) {
+    <div class="alert alert-success" role="status">{{ msg }}</div>
+  }
+
+  <div class="inst-toolbar">
+    <div class="inst-filters">
+      <select
+        aria-label="Select course"
+        class="form-input"
+        [ngModel]="selectedCourseId()"
+        (ngModelChange)="onCourseChange($event)"
+      >
+        @for (c of courses(); track c.id) {
+          <option [value]="c.id">{{ c.code }} — {{ c.title }}</option>
+        }
+      </select>
+
+      <select
+        aria-label="Filter material type"
+        class="form-input"
+        [ngModel]="typeFilter()"
+        (ngModelChange)="typeFilter.set($event)"
+      >
+        <option value="all">All Types</option>
+        <option value="lecture">Lecture</option>
+        <option value="slides">Slides</option>
+        <option value="reading">Reading</option>
+        <option value="multimedia">Multimedia</option>
+        <option value="other">Other</option>
+      </select>
+
+      <select
+        aria-label="Filter status"
+        class="form-input"
+        [ngModel]="statusFilter()"
+        (ngModelChange)="statusFilter.set($event)"
+      >
+        <option value="all">All Statuses</option>
+        <option value="published">Published</option>
+        <option value="draft">Draft</option>
+      </select>
+    </div>
+
+    <div class="inst-filters">
+      <input
+        type="search"
+        class="form-input"
+        placeholder="Search materials..."
+        [ngModel]="search()"
+        (ngModelChange)="search.set($event)"
+      />
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="inst-loading" role="status">
+      <span class="spinner" aria-hidden="true"></span>
+      <span>Loading materials...</span>
+    </div>
+  } @else if (courses().length === 0) {
+    <div class="inst-empty">
+      <h3>Create a course first</h3>
+      <p>You need an assigned course before adding course materials.</p>
+    </div>
+  } @else if (filteredMaterials().length === 0) {
+    <div class="inst-empty">
+      <h3>No learning materials found</h3>
+      <p>Add lectures, slides, readings, or multimedia resources for this course.</p>
+      <button type="button" class="btn btn-primary btn-sm" (click)="openCreateModal()">
+        + Add Learning Material
+      </button>
+    </div>
+  } @else {
+    <div class="inst-card">
+      <div class="inst-list">
+        @for (item of filteredMaterials(); track item.id) {
+          <div class="inst-list-item">
+            <div>
+              <h4>{{ item.title }}</h4>
+              <p>
+                {{ item.materialType }} · {{ item.moduleTitle || 'General' }} ·
+                {{ item.createdAt?.toDate() | date: 'mediumDate' }}
+              </p>
+              @if (item.description) {
+                <p style="margin-top: 4px;">{{ item.description }}</p>
+              }
+              @if (item.resourceUrl) {
+                <a [href]="item.resourceUrl" target="_blank" rel="noopener" class="auth-link" style="font-size: 12px;">
+                  Open Resource Link ↗
+                </a>
+              }
+              @for (file of item.attachments; track file.fileId) {
+                <div class="inst-actions">
+                  <button type="button" class="auth-link" (click)="downloadAttachment(file)">{{ file.fileName }}</button>
+                  @if (canManageAttachment(item)) {
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="removeAttachment(item, file.fileId)">Remove file</button>
+                  }
+                </div>
+              }
+            </div>
+            <div class="inst-actions">
+              <span class="inst-badge" [class]="'inst-badge--' + item.status">{{ item.status }}</span>
+              <button type="button" class="btn btn-secondary btn-sm" (click)="togglePublish(item)">
+                {{ item.status === 'published' ? 'Unpublish' : 'Publish' }}
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" (click)="openEditModal(item)">
+                Edit
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  @if (modalOpen()) {
+    <div class="inst-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mat-modal-title">
+      <div class="inst-modal">
+        <div class="inst-card__head">
+          <h2 id="mat-modal-title">{{ editingId() ? 'Edit Material' : 'Add Learning Material' }}</h2>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="modalOpen.set(false)">Close</button>
+        </div>
+
+        <div class="inst-form-grid">
+          <div class="form-field inst-form-full">
+            <label class="form-label" for="mat-title">Material Title *</label>
+            <input id="mat-title" type="text" class="form-input" [ngModel]="formTitle()" (ngModelChange)="formTitle.set($event)" placeholder="e.g. Lecture 7: Micro-interactions & Motion" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="mat-type">Material Type</label>
+            <select id="mat-type" class="form-input" [ngModel]="formType()" (ngModelChange)="formType.set($event)">
+              <option value="lecture">Lecture</option>
+              <option value="slides">Slides</option>
+              <option value="reading">Reading</option>
+              <option value="multimedia">Multimedia / Video</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="mat-module">Module / Unit</label>
+            <input id="mat-module" type="text" class="form-input" [ngModel]="formModule()" (ngModelChange)="formModule.set($event)" />
+          </div>
+          <div class="form-field inst-form-full">
+            <label class="form-label" for="mat-url">Resource / Video / Document URL</label>
+            <input id="mat-url" type="url" class="form-input" [ngModel]="formUrl()" (ngModelChange)="formUrl.set($event)" placeholder="https://..." />
+          </div>
+          <div class="form-field inst-form-full">
+            <label class="form-label" for="mat-file">Upload course file (PDF, Office, text, ZIP, PNG or JPEG; max 25 MB)</label>
+            <input id="mat-file" type="file" class="form-input" accept="application/pdf,application/zip,.docx,.pptx,.xlsx,text/plain,text/csv,image/png,image/jpeg" (change)="onFile($event)" />
+            @if (selectedFile()) { <small>{{ selectedFile()?.name }}</small> }
+          </div>
+          <div class="form-field inst-form-full">
+            <label class="form-label" for="mat-desc">Description &amp; Study Notes</label>
+            <textarea id="mat-desc" rows="3" class="form-input" [ngModel]="formDescription()" (ngModelChange)="formDescription.set($event)"></textarea>
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="mat-status">Visibility Status</label>
+            <select id="mat-status" class="form-input" [ngModel]="formStatus()" (ngModelChange)="formStatus.set($event)">
+              <option value="published">Published (Visible to Enrolled Students)</option>
+              <option value="draft">Draft (Instructor Only)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="inst-actions" style="justify-content: flex-end;">
+          <button type="button" class="btn btn-secondary btn-sm" (click)="modalOpen.set(false)" [disabled]="saving()">Cancel</button>
+          <button type="button" class="btn btn-primary btn-sm" (click)="saveMaterial()" [disabled]="saving()">
+            {{ saving() ? 'Saving...' : 'Save Material' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</section>

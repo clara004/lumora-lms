@@ -112,6 +112,103 @@
   </div>
 }
 
+<app-surface-card
+  title="Course Assignments"
+  subtitle="Assign approved students to published courses and review each course roster. Active enrollment grants access to published course materials."
+>
+  @if (assignmentSuccess(); as message) {
+    <div class="alert alert-success" role="status">{{ message }}</div>
+  }
+  @if (assignmentError(); as error) {
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  }
+
+  <div class="filters-grid">
+    <div class="form-field">
+      <label class="form-label" for="assignment-student">Approved student</label>
+      <select
+        id="assignment-student"
+        class="form-input"
+        [ngModel]="selectedAssignmentStudentId()"
+        (ngModelChange)="selectedAssignmentStudentId.set($event)"
+        [disabled]="assignmentLoading() || assignableStudents().length === 0"
+      >
+        <option value="">Select a student</option>
+        @for (student of assignableStudents(); track student.uid) {
+          <option [value]="student.uid">{{ student.displayName }} — {{ student.email }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="assignment-course">Published course</label>
+      <select
+        id="assignment-course"
+        class="form-input"
+        [ngModel]="selectedAssignmentCourseId()"
+        (ngModelChange)="onAssignmentCourseChange($event)"
+        [disabled]="assignmentLoading() || assignableCourses().length === 0"
+      >
+        <option value="">Select a course</option>
+        @for (course of assignableCourses(); track course.id) {
+          <option [value]="course.id">{{ course.code }} — {{ course.title }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="form-field">
+      <span class="form-label" aria-hidden="true">&nbsp;</span>
+      <button
+        type="button"
+        class="btn btn-primary btn-sm"
+        (click)="assignSelectedStudent()"
+        [disabled]="assignmentSaving() || assignmentLoading() || !selectedAssignmentStudentId() || !selectedAssignmentCourseId()"
+      >
+        @if (assignmentSaving()) { Assigning... } @else { Assign Student }
+      </button>
+    </div>
+  </div>
+
+  <div class="table-wrapper">
+    <table class="users-table">
+      <thead>
+        <tr>
+          <th>Enrolled student</th>
+          <th>Email</th>
+          <th>Status</th>
+          <th>Assigned by</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (enrollment of courseEnrollments(); track enrollment.studentId) {
+          <tr>
+            <td data-label="Enrolled student">{{ enrollment.studentName }}</td>
+            <td data-label="Email">{{ enrollment.studentEmail || '—' }}</td>
+            <td data-label="Status">
+              <span class="status-badge status-badge--compact" [class.status-badge--approved]="enrollment.status === 'active'">
+                {{ enrollment.status }}
+              </span>
+            </td>
+            <td data-label="Assigned by">{{ enrollment.assignedBy || 'Existing enrollment' }}</td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="4" class="empty-detail">
+              @if (assignmentLoading()) {
+                Loading course enrollments...
+              } @else if (!selectedAssignmentCourseId()) {
+                Select a published course to view its enrollments.
+              } @else {
+                No enrollment records exist for this course yet.
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</app-surface-card>
+
 <div class="admin-layout">
   <app-surface-card
     title="Registered Users"

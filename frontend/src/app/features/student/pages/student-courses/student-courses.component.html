@@ -26,7 +26,7 @@
           <h3>Learning Materials</h3>
           @if (materialError()) { <div class="alert alert-error" role="alert">{{ materialError() }}</div> }
           @if (detailLoading()) { <p>Loading course materials…</p> }
-          @else if (materials().length) { <div class="material-list">@for (material of materials(); track material.id) { <article><b>{{ material.title }}</b><p>{{ material.description }}</p>@for (file of material.attachments; track $index) { <button class="material-file" type="button" (click)="downloadMaterial(file)">{{ fileName(file) }}</button> }</article> }</div> }
+          @else if (materials().length) { <div class="material-list">@for (material of materials(); track material.id) { <article><b>{{ material.title }}</b><p>{{ material.description }}</p>@if (material.resourceUrl) { <a [href]="material.resourceUrl" target="_blank" rel="noopener noreferrer">Open course resource ↗</a> }@for (file of material.attachments; track $index) { <button class="material-file" type="button" (click)="downloadMaterial(file)">{{ fileName(file) }}</button> }</article> }</div> }
           @else { <div class="student-empty">No published materials are available yet.</div> }
           <a class="student-button primary" [routerLink]="['/student/assignments']">View Course Assignments</a>
         } @else if (course.enrollmentStatus === 'pending') { <button class="student-button secondary" type="button" disabled>Enrollment Request Pending</button> }

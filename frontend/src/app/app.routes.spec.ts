@@ -5,6 +5,7 @@ import { guestGuard } from './core/guards/guest.guard';
 import { verifiedEmailGuard } from './core/guards/verified-email.guard';
 import { getNavigationForRole } from './core/navigation/role-navigation';
 import { DashboardShellComponent } from './shared/components/dashboard-shell/dashboard-shell.component';
+import { AdminCoursesComponent } from './features/admin/pages/admin-courses/admin-courses.component';
 
 describe('app.routes', () => {
   it('defines all authentication, status, and role shell routes', () => {
@@ -77,5 +78,12 @@ describe('app.routes', () => {
         expect(childPaths.has(navItem.route)).toBe(true);
       }
     }
+  });
+
+  it('routes the protected admin courses link to the course lifecycle page', async () => {
+    const admin = routes.find((route) => route.path === 'admin');
+    const courses = admin?.children?.find((route) => route.path === 'courses');
+    expect(courses?.loadComponent).toBeDefined();
+    expect(await courses?.loadComponent?.()).toBe(AdminCoursesComponent);
   });
 });

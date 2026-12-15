@@ -111,41 +111,38 @@ export const routes: Routes = [
       {
         path: '',
         pathMatch: 'full',
-        loadComponent: () => import('./features/portal/pages/role-portal/role-portal.component').then(m => m.RolePortalComponent),
+        loadComponent: () => import('./features/instructor/pages/instructor-dashboard/instructor-dashboard.component').then(m => m.InstructorDashboardComponent),
         data: { pageTitle: 'Overview' },
         title: 'Instructor Overview | Lumora LMS',
       },
       {
         path: 'courses',
-        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
-        data: {
-          pageTitle: 'My Courses',
-          eyebrow: 'Instructor Workspace',
-          description:
-            'Assigned courses and course materials management will appear here in a later phase.',
-        },
+        loadComponent: () => import('./features/instructor/pages/instructor-courses/instructor-courses.component').then(m => m.InstructorCoursesComponent),
+        data: { pageTitle: 'My Courses' },
         title: 'Instructor Courses | Lumora LMS',
       },
       {
+        path: 'courses/:courseId',
+        loadComponent: () => import('./features/instructor/pages/instructor-courses/instructor-courses.component').then(m => m.InstructorCoursesComponent),
+        data: { pageTitle: 'Course Workspace' },
+        title: 'Instructor Course Workspace | Lumora LMS',
+      },
+      {
+        path: 'materials',
+        loadComponent: () => import('./features/instructor/pages/instructor-materials/instructor-materials.component').then(m => m.InstructorMaterialsComponent),
+        data: { pageTitle: 'Course Materials' },
+        title: 'Instructor Materials | Lumora LMS',
+      },
+      {
         path: 'assignments',
-        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
-        data: {
-          pageTitle: 'Assignments',
-          eyebrow: 'Instructor Workspace',
-          description:
-            'Assignment creation, deadlines, and attachments will appear here in a later phase.',
-        },
+        loadComponent: () => import('./features/instructor/pages/instructor-assignments/instructor-assignments.component').then(m => m.InstructorAssignmentsComponent),
+        data: { pageTitle: 'Assignments & Assessments' },
         title: 'Instructor Assignments | Lumora LMS',
       },
       {
         path: 'grading',
-        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
-        data: {
-          pageTitle: 'Grading',
-          eyebrow: 'Instructor Workspace',
-          description:
-            'Student submissions review and grade publishing will appear here in a later phase.',
-        },
+        loadComponent: () => import('./features/instructor/pages/instructor-grading/instructor-grading.component').then(m => m.InstructorGradingComponent),
+        data: { pageTitle: 'Grading' },
         title: 'Instructor Grading | Lumora LMS',
       },
     ],
@@ -178,12 +175,9 @@ export const routes: Routes = [
       },
       {
         path: 'courses',
-        loadComponent: () => import('./features/portal/pages/section-placeholder/section-placeholder.component').then(m => m.SectionPlaceholderComponent),
+        loadComponent: () => import('./features/admin/pages/admin-courses/admin-courses.component').then(m => m.AdminCoursesComponent),
         data: {
           pageTitle: 'Courses',
-          eyebrow: 'Admin Workspace',
-          description:
-            'Course provisioning and instructor assignments will appear here in a later phase.',
         },
         title: 'Admin Courses | Lumora LMS',
       },

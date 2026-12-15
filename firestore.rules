@@ -48,6 +48,10 @@ service cloud.firestore {
       return hasApprovedRole('student');
     }
 
+    function isApprovedInstructor() {
+      return hasApprovedRole('instructor');
+    }
+
 
     // =========================================
     // 2. PATH AND AUTHORIZATION HELPERS
@@ -62,10 +66,18 @@ service cloud.firestore {
     }
 
     function isAssignedInstructor(courseId) {
-      return hasVerifiedEmail()
-        && exists(userProfilePath(request.auth.uid))
-        && exists(coursePath(courseId))
-        && isUserCourseInstructor(courseId);
+      return hasVerifiedEmail() && isAssignedInstructorForVerifiedUser(courseId);
+    }
+
+    function isAssignedInstructorForVerifiedUser(courseId) {
+      let profile = get(userProfilePath(request.auth.uid)).data;
+      let course = get(coursePath(courseId)).data;
+      return profile != null
+        && profile.role == 'instructor'
+        && profile.status == 'approved'
+        && course != null
+        && course.instructorIds is list
+        && request.auth.uid in course.instructorIds;
     }
 
     function isUserCourseInstructor(courseId) {
@@ -86,6 +98,17 @@ service cloud.firestore {
         && enrollment.status == 'active';
     }
 
+    function isActiveEnrolledStudent(courseId, studentId) {
+      let enrollment = get(enrollmentPath(courseId, studentId)).data;
+      let student = get(userProfilePath(studentId)).data;
+      return enrollment.studentId == studentId
+        && enrollment.courseId == courseId
+        && enrollment.status == 'active'
+        && student.uid == studentId
+        && student.role == 'student'
+        && student.status == 'approved';
+    }
+
     function hasActiveEnrollment(courseId) {
       let enrollment = get(enrollmentPath(courseId, request.auth.uid));
       return isApprovedStudent()
@@ -95,6 +118,38 @@ service cloud.firestore {
 
     function enrollmentRequestPath(courseId, studentId) {
       return /databases/$(database)/documents/courses/$(courseId)/enrollmentRequests/$(studentId);
+    }
+
+    function isValidEnrollmentDocumentId(value) {
+      return value is string
+        && value.matches('^[A-Za-z0-9_-]{1,128}$');
+    }
+
+    function canAssignApprovedStudent(courseId, studentId) {
+      return isApprovedAdmin()
+        && isValidEnrollmentDocumentId(courseId)
+        && isValidEnrollmentDocumentId(studentId)
+        && exists(coursePath(courseId))
+        && get(coursePath(courseId)).data.status == 'published'
+        && exists(userProfilePath(studentId))
+        && get(userProfilePath(studentId)).data.uid == studentId
+        && get(userProfilePath(studentId)).data.role == 'student'
+        && get(userProfilePath(studentId)).data.status == 'approved';
+    }
+
+    function validAdminAssignedEnrollment(data, courseId, studentId) {
+      return data.keys().hasAll([
+          'studentId', 'courseId', 'status', 'assignedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.studentId == studentId
+        && data.courseId == courseId
+        && data.status == 'active'
+        && data.assignedBy == request.auth.uid
+        && (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 100))
+        && (!('studentNumber' in data) || (data.studentNumber is string && data.studentNumber.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time
+        && canAssignApprovedStudent(courseId, studentId);
     }
 
     function assignmentPath(courseId, assignmentId) {
@@ -133,13 +188,24 @@ service cloud.firestore {
         && data.updatedAt == request.time
         && (data.status == 'draft' || data.submittedAt is timestamp)
         && (data.attachments.size() == 0
-          || validOptionalAssignmentAttachments(data, courseId, assignmentId));
+          || validOptionalStudentSubmissionAttachments(data, courseId, assignmentId, studentId));
     }
 
     function canManageCourse(courseId) {
-      return hasVerifiedEmail()
-        && exists(userProfilePath(request.auth.uid))
-        && isApprovedCourseManager(courseId);
+      return hasVerifiedEmail() && canManageCourseForVerifiedUser(courseId);
+    }
+
+    function canManageCourseForVerifiedUser(courseId) {
+      let profile = get(userProfilePath(request.auth.uid)).data;
+      let course = get(coursePath(courseId)).data;
+      return profile != null
+        && profile.status == 'approved'
+        && course != null
+        && course.status != 'archived'
+        && (profile.role == 'admin'
+          || (profile.role == 'instructor'
+            && course.instructorIds is list
+            && request.auth.uid in course.instructorIds));
     }
 
     function isApprovedCourseManager(courseId) {
@@ -165,22 +231,18 @@ service cloud.firestore {
     // Instructors can create assignments only in courses
     // to which they are assigned.
     function canCreateAssignment(courseId) {
-      return hasVerifiedEmail()
-        && exists(userProfilePath(request.auth.uid))
-        && exists(coursePath(courseId))
-        && isApprovedAssignmentCreator(courseId);
-    }
-
-    function isApprovedAssignmentCreator(courseId) {
       let profile = get(userProfilePath(request.auth.uid)).data;
-      return profile.status == 'approved'
+      return hasVerifiedEmail()
+        && profile != null
+        && profile.status == 'approved'
         && (
           profile.role == 'admin'
           || (
             profile.role == 'instructor'
             && courseHasInstructor(courseId)
           )
-        );
+        )
+        && get(coursePath(courseId)).data.status != 'archived';
     }
 
 
@@ -194,12 +256,127 @@ service cloud.firestore {
         && value.size() <= maxLength;
     }
 
+    function isApprovedInstructorUid(uid) {
+      return uid is string
+        && uid.matches('^[A-Za-z0-9_-]{1,128}$')
+        && approvedInstructorProfile(uid);
+    }
+
+    function approvedInstructorProfile(uid) {
+      let profile = get(userProfilePath(uid)).data;
+      return profile != null
+        && profile.uid == uid
+        && profile.role == 'instructor'
+        && profile.status == 'approved';
+    }
+
+    function validInstructorIds(ids) {
+      return ids is list
+        && ids.size() <= 1
+        && (ids.size() < 1 || isApprovedInstructorUid(ids[0]));
+    }
+
+    function validCourseFields(data, verifyInstructorIds) {
+      return data.courseId is string
+        && validNonEmptyString(data.title, 150)
+        && validNonEmptyString(data.code, 32)
+        && data.description is string
+        && data.description.size() <= 5000
+        && data.status in ['draft', 'published', 'archived']
+        && data.credits is int
+        && data.credits >= 0
+        && data.credits <= 30
+        && (!verifyInstructorIds || validInstructorIds(data.instructorIds))
+        && (!('category' in data) || (data.category is string && data.category.size() <= 80))
+        && (!('term' in data) || (data.term is string && data.term.size() <= 80))
+        && (!('schedule' in data) || (data.schedule is string && data.schedule.size() <= 150))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 150))
+        && (!('level' in data) || (data.level is string && data.level.size() <= 80))
+        && (!('department' in data) || (data.department is string && data.department.size() <= 120))
+        && (!('instructorName' in data) || (data.instructorName is string && data.instructorName.size() <= 120))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+        && (!('capacity' in data) || (data.capacity is int && data.capacity >= 1 && data.capacity <= 2000))
+        && (!('prerequisites' in data) || (data.prerequisites is list && data.prerequisites.size() <= 20))
+        && (!('learningObjectives' in data) || (data.learningObjectives is list && data.learningObjectives.size() <= 30))
+        && (!('modules' in data) || (data.modules is list && data.modules.size() <= 40))
+        && data.updatedAt == request.time;
+    }
+
+    function validAdminCourseCreate(data, courseId) {
+      return isApprovedAdmin()
+        && data.keys().hasAll([
+          'courseId', 'title', 'code', 'description', 'status', 'credits',
+          'instructorIds', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'courseId', 'title', 'code', 'description', 'status', 'credits',
+          'instructorIds', 'instructorName', 'category', 'term', 'schedule',
+          'location', 'capacity', 'level', 'department', 'prerequisites',
+          'learningObjectives', 'modules', 'imageUrl', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.courseId == courseId
+        && data.createdBy == request.auth.uid
+        && data.createdAt == request.time
+        && data.status in ['draft', 'published']
+        && validCourseFields(data, true);
+    }
+
+    function validInstructorCourseCreate(data, courseId) {
+      return isApprovedInstructor()
+        && data.keys().hasAll([
+          'courseId', 'title', 'code', 'description', 'status', 'credits',
+          'instructorIds', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'courseId', 'title', 'code', 'description', 'status', 'credits',
+          'instructorIds', 'instructorName', 'category', 'term', 'schedule',
+          'location', 'capacity', 'level', 'department', 'prerequisites',
+          'learningObjectives', 'modules', 'imageUrl', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.courseId == courseId
+        && data.createdBy == request.auth.uid
+        && data.createdAt == request.time
+        && data.status in ['draft', 'published']
+        && data.instructorIds.size() == 1
+        && data.instructorIds[0] == request.auth.uid
+        && validCourseFields(data, false);
+    }
+
+    function validInstructorCourseUpdate(data, oldData, courseId) {
+      return isAssignedInstructor(courseId)
+        && data.diff(oldData).affectedKeys().hasOnly([
+          'title', 'code', 'description', 'status', 'credits', 'instructorName',
+          'category', 'term', 'schedule', 'location', 'capacity', 'level',
+          'department', 'prerequisites', 'learningObjectives', 'modules', 'imageUrl', 'updatedAt'
+        ])
+        && data.courseId == courseId
+        && data.createdBy == oldData.createdBy
+        && data.createdAt == oldData.createdAt
+        && data.instructorIds == oldData.instructorIds
+        && oldData.status != 'archived'
+        && data.status in ['draft', 'published']
+        && validCourseFields(data, false);
+    }
+
+    function validAdminCourseUpdate(data, oldData, courseId) {
+      return isApprovedAdmin()
+        && data.diff(oldData).affectedKeys().hasOnly([
+          'title', 'code', 'description', 'status', 'credits', 'instructorName',
+          'category', 'term', 'schedule', 'location', 'capacity', 'level',
+          'department', 'imageUrl', 'instructorIds', 'prerequisites', 'learningObjectives', 'modules', 'updatedAt'
+        ])
+        && data.courseId == courseId
+        && data.createdBy == oldData.createdBy
+        && data.createdAt == oldData.createdAt
+        && (oldData.status != 'archived' || data.status == 'archived')
+        && validCourseFields(data, false)
+        && (data.instructorIds == oldData.instructorIds || validInstructorIds(data.instructorIds));
+    }
+
     function validOptionalAssignmentAttachments(data, courseId, assignmentId) {
       return !('attachments' in data)
         || (
-          courseId.matches('^[A-Za-z0-9_-]+$')
-          && assignmentId.matches('^[A-Za-z0-9_-]+$')
-          && data.attachments is list
+          data.attachments is list
           && data.attachments.size() <= 5
           && (data.attachments.size() < 1 || validAssignmentAttachment(data.attachments[0], courseId, assignmentId))
           && (data.attachments.size() < 2 || validAssignmentAttachment(data.attachments[1], courseId, assignmentId))
@@ -211,7 +388,9 @@ service cloud.firestore {
 
     function validAssignmentAttachment(attachment, courseId, assignmentId) {
       return attachment is map
-        && attachment.keys().size() == 5
+        && attachment.keys().hasAll([
+          'fileId', 'fileName', 'storagePath', 'contentType', 'sizeBytes'
+        ])
         && attachment.keys().hasOnly([
           'fileId',
           'fileName',
@@ -220,32 +399,84 @@ service cloud.firestore {
           'sizeBytes'
         ])
         && attachment.fileId is string
-        && attachment.fileId.size() > 0
-        && attachment.fileId.size() <= 128
+        && attachment.fileId.matches('^[A-Za-z0-9_-]{1,128}$')
         && attachment.fileName is string
         && attachment.fileName.size() > 0
         && attachment.fileName.size() <= 255
         && attachment.storagePath is string
-        && attachment.storagePath.size() <= 512
-        && attachment.storagePath.matches(
-          '^courses/' + courseId
-          + '/assignments/' + assignmentId
-          + '/attachments/[A-Za-z0-9_-]+$'
-        )
-        && attachment.contentType.matches(
-          '^(application/(pdf|zip|vnd\\.openxmlformats-officedocument\\.(wordprocessingml\\.document|presentationml\\.presentation|spreadsheetml\\.sheet))|text/(plain|csv)|image/(png|jpeg))$'
-        )
+        && attachment.storagePath == 'courses/' + courseId + '/assignments/' + assignmentId + '/attachments/' + attachment.fileId
+        && attachment.contentType in [
+          'application/pdf', 'application/zip',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'text/plain', 'text/csv', 'image/png', 'image/jpeg'
+        ]
         && attachment.sizeBytes is int
         && attachment.sizeBytes > 0
         && attachment.sizeBytes <= 26214400;
+    }
+
+    function validStudentSubmissionAttachment(attachment, courseId, assignmentId, studentId) {
+      return attachment is map
+        && attachment.keys().hasAll(['fileId', 'fileName', 'storagePath', 'contentType', 'sizeBytes'])
+        && attachment.keys().hasOnly(['fileId', 'fileName', 'storagePath', 'contentType', 'sizeBytes'])
+        && attachment.fileId is string && attachment.fileId.matches('^[A-Za-z0-9_-]{1,128}$')
+        && attachment.fileName is string && attachment.fileName.size() > 0 && attachment.fileName.size() <= 255
+        && attachment.storagePath == 'courses/' + courseId + '/assignments/' + assignmentId + '/submissions/' + studentId + '/' + attachment.fileId
+        && attachment.contentType in ['application/pdf', 'application/zip', 'application/x-zip-compressed',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/plain', 'text/csv', 'image/png', 'image/jpeg']
+        && attachment.sizeBytes is int && attachment.sizeBytes > 0 && attachment.sizeBytes <= 26214400;
+    }
+
+    function validOptionalStudentSubmissionAttachments(data, courseId, assignmentId, studentId) {
+      return data.attachments is list && data.attachments.size() <= 5
+        && (data.attachments.size() < 1 || validStudentSubmissionAttachment(data.attachments[0], courseId, assignmentId, studentId))
+        && (data.attachments.size() < 2 || validStudentSubmissionAttachment(data.attachments[1], courseId, assignmentId, studentId))
+        && (data.attachments.size() < 3 || validStudentSubmissionAttachment(data.attachments[2], courseId, assignmentId, studentId))
+        && (data.attachments.size() < 4 || validStudentSubmissionAttachment(data.attachments[3], courseId, assignmentId, studentId))
+        && (data.attachments.size() < 5 || validStudentSubmissionAttachment(data.attachments[4], courseId, assignmentId, studentId));
+    }
+
+    function validMaterialAttachment(attachment, courseId, materialId, ownerId) {
+      return attachment is map
+        && attachment.keys().hasAll(['fileId', 'fileName', 'storagePath', 'contentType', 'sizeBytes'])
+        && attachment.keys().hasOnly(['fileId', 'fileName', 'storagePath', 'contentType', 'sizeBytes'])
+        && attachment.fileId is string
+        && attachment.fileId.matches('^[A-Za-z0-9_-]{1,128}$')
+        && attachment.fileName is string && attachment.fileName.size() > 0 && attachment.fileName.size() <= 255
+        && attachment.storagePath == 'courses/' + courseId + '/materials/' + materialId + '/' + ownerId + '/' + attachment.fileId
+        && attachment.contentType in ['application/pdf', 'application/zip', 'application/x-zip-compressed',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/plain', 'text/csv', 'image/png', 'image/jpeg']
+        && attachment.sizeBytes is int && attachment.sizeBytes > 0 && attachment.sizeBytes <= 26214400;
+    }
+
+    function validMaterialAttachments(data, courseId, materialId, ownerId) {
+      return data.attachments is list && data.attachments.size() <= 5
+        && (data.attachments.size() < 1 || validMaterialAttachment(data.attachments[0], courseId, materialId, ownerId))
+        && (data.attachments.size() < 2 || validMaterialAttachment(data.attachments[1], courseId, materialId, ownerId))
+        && (data.attachments.size() < 3 || validMaterialAttachment(data.attachments[2], courseId, materialId, ownerId))
+        && (data.attachments.size() < 4 || validMaterialAttachment(data.attachments[3], courseId, materialId, ownerId))
+        && (data.attachments.size() < 5 || validMaterialAttachment(data.attachments[4], courseId, materialId, ownerId));
     }
 
     function validAssignmentCoreFields(data) {
       return validNonEmptyString(data.title, 150)
         && data.description is string
         && data.description.size() <= 5000
+        && data.maxPoints is number
+        && data.maxPoints > 0
+        && data.maxPoints <= 1000
         && data.dueAt is timestamp
         && data.status in ['draft', 'published', 'closed']
+        && (!('assessmentType' in data) || data.assessmentType in ['assignment', 'quiz', 'midterm', 'final'])
+        && (!('weightPercent' in data) || (data.weightPercent is number && data.weightPercent >= 0 && data.weightPercent <= 100))
+        && (!('latePolicy' in data) || (data.latePolicy is string && data.latePolicy.size() <= 500))
+        && (!('rubric' in data) || (data.rubric is list && data.rubric.size() <= 20))
         && data.updatedAt == request.time;
     }
 
@@ -273,13 +504,14 @@ service cloud.firestore {
           'createdBy',
           'createdAt',
           'updatedAt',
-          'attachments'
+          'attachments',
+          'assessmentType',
+          'weightPercent',
+          'latePolicy',
+          'rubric'
         ])
         && data.assignmentId == assignmentId
         && data.courseId == courseId
-        && data.maxPoints is number
-        && data.maxPoints > 0
-        && data.maxPoints <= 1000
         && data.createdBy == request.auth.uid
         && data.createdAt == request.time
         && validAssignmentCoreFields(data);
@@ -292,9 +524,209 @@ service cloud.firestore {
           'dueAt',
           'status',
           'attachments',
+          'assessmentType',
+          'weightPercent',
+          'latePolicy',
+          'rubric',
           'updatedAt'
         ])
         && validAssignmentCoreFields(newData);
+    }
+
+    function assessmentPath(courseId, assessmentId) {
+      return /databases/$(database)/documents/courses/$(courseId)/assessments/$(assessmentId);
+    }
+
+    function activitySubmissionPath(courseId, activityCollection, activityId, studentId) {
+      return /databases/$(database)/documents/courses/$(courseId)/$(activityCollection)/$(activityId)/submissions/$(studentId);
+    }
+
+    function validAssessmentQuestion(question) {
+      return question is map
+        && question.keys().hasAll(['id', 'prompt', 'questionType', 'options', 'points'])
+        && question.keys().hasOnly(['id', 'prompt', 'questionType', 'options', 'points'])
+        && validNonEmptyString(question.id, 80)
+        && validNonEmptyString(question.prompt, 1000)
+        && question.questionType in ['mcq', 'short_answer']
+        && question.options is list
+        && question.options.size() <= 4
+        && (question.questionType != 'mcq' || question.options.size() >= 2)
+        && question.points is number
+        && question.points > 0
+        && question.points <= 1000;
+    }
+
+    function validAssessmentQuestions(questions) {
+      return questions is list
+        && questions.size() > 0
+        && questions.size() <= 3
+        && (questions.size() < 1 || validAssessmentQuestion(questions[0]))
+        && (questions.size() < 2 || validAssessmentQuestion(questions[1]))
+        && (questions.size() < 3 || validAssessmentQuestion(questions[2]))
+        && (questions.size() < 2 || questions[0].id != questions[1].id)
+        && (questions.size() < 3 || (questions[0].id != questions[2].id && questions[1].id != questions[2].id));
+    }
+
+    function validAssessmentAnswer(answers, question) {
+      return question.id in answers.keys()
+        && (question.questionType == 'mcq'
+          ? answers[question.id] is string && answers[question.id] in question.options
+          : answers[question.id] is string && answers[question.id].size() <= 2000);
+    }
+
+    function validAssessmentAnswers(answers, questions) {
+      return answers is map
+        && answers.size() == questions.size()
+        && (questions.size() < 1 || validAssessmentAnswer(answers, questions[0]))
+        && (questions.size() < 2 || validAssessmentAnswer(answers, questions[1]))
+        && (questions.size() < 3 || validAssessmentAnswer(answers, questions[2]));
+    }
+
+    function validAssessmentAnswerKey(answers, assessment) {
+      return assessment != null
+        && validAssessmentQuestions(assessment.questions)
+        && validAssessmentAnswers(answers, assessment.questions);
+    }
+
+    function validAssessmentPayload(data, courseId, assessmentId) {
+      return data.keys().hasAll([
+          'assessmentId', 'courseId', 'title', 'description', 'assessmentType',
+          'durationMinutes', 'maxPoints', 'dueAt', 'status', 'questions',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'assessmentId', 'courseId', 'title', 'description', 'assessmentType',
+          'durationMinutes', 'maxPoints', 'dueAt', 'status', 'questions',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.assessmentId == assessmentId
+        && data.courseId == courseId
+        && validNonEmptyString(data.title, 150)
+        && data.description is string
+        && data.description.size() <= 5000
+        && data.assessmentType in ['quiz', 'midterm', 'final']
+        && data.durationMinutes is int
+        && data.durationMinutes >= 1
+        && data.durationMinutes <= 300
+        && data.maxPoints is number
+        && data.maxPoints > 0
+        && data.maxPoints <= 1000
+        && ((data.questions.size() == 1 && data.maxPoints == data.questions[0].points)
+          || (data.questions.size() == 2 && data.maxPoints == data.questions[0].points + data.questions[1].points)
+          || (data.questions.size() == 3 && data.maxPoints == data.questions[0].points + data.questions[1].points + data.questions[2].points))
+        && data.dueAt is timestamp
+        && data.status in ['draft', 'published', 'closed']
+        && validAssessmentQuestions(data.questions)
+        && data.updatedAt == request.time;
+    }
+
+    function canSubmitAssessment(courseId, assessmentId, studentId) {
+      let assessment = get(assessmentPath(courseId, assessmentId));
+      return request.auth.uid == studentId
+        && hasActiveEnrollment(courseId)
+        && assessment.data != null
+        && assessment.data.status == 'published'
+        && assessment.data.dueAt is timestamp
+        && request.time < assessment.data.dueAt;
+    }
+
+    function validAssessmentSubmission(data, courseId, assessmentId, studentId) {
+      let assessment = get(assessmentPath(courseId, assessmentId)).data;
+      return data.keys().hasAll([
+          'submissionId', 'studentId', 'courseId', 'assessmentId',
+          'status', 'answers', 'submittedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'submissionId', 'studentId', 'courseId', 'assessmentId',
+          'status', 'answers', 'submittedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.submissionId == studentId
+        && data.studentId == studentId
+        && data.courseId == courseId
+        && data.assessmentId == assessmentId
+        && data.status in ['draft', 'submitted']
+        && assessment != null
+        && validAssessmentAnswers(data.answers, assessment.questions)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time
+        && (data.status == 'draft' || data.submittedAt is timestamp);
+    }
+
+    function validGradePayload(data, courseId, activityId, studentId, parentPath, activityCollection) {
+      let parent = get(parentPath).data;
+      let enrollment = get(enrollmentPath(courseId, studentId)).data;
+      let student = get(userProfilePath(studentId)).data;
+      let submission = get(activitySubmissionPath(courseId, activityCollection, activityId, studentId)).data;
+      return data.keys().hasAll([
+          'gradeId', 'studentId', 'courseId', 'assignmentId', 'score', 'maxPoints',
+          'status', 'feedback', 'gradedBy', 'publishedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'gradeId', 'studentId', 'courseId', 'assignmentId', 'score', 'maxPoints',
+          'status', 'feedback', 'gradedBy', 'publishedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.gradeId == studentId
+        && data.studentId == studentId
+        && data.courseId == courseId
+        && data.assignmentId == activityId
+        && parent != null
+        && parent.status in ['published', 'closed']
+        && data.maxPoints == parent.maxPoints
+        && data.score is number
+        && data.score >= 0
+        && data.score <= data.maxPoints
+        && data.status in ['draft', 'published']
+        && data.feedback is string
+        && data.feedback.size() <= 5000
+        && data.gradedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time
+        && (data.status == 'published' ? data.publishedAt == request.time : data.publishedAt == null)
+        && student.uid == studentId
+        && student.role == 'student'
+        && student.status == 'approved'
+        && enrollment.studentId == studentId
+        && enrollment.courseId == courseId
+        && enrollment.status == 'active'
+        && submission.studentId == studentId
+        && submission.status in ['submitted', 'graded'];
+    }
+
+    function validGradeRevision(data, courseId, activityId, studentId, parentPath, revisionId, activityCollection) {
+      let parent = get(parentPath).data;
+      let enrollment = get(enrollmentPath(courseId, studentId)).data;
+      let student = get(userProfilePath(studentId)).data;
+      let submission = get(activitySubmissionPath(courseId, activityCollection, activityId, studentId)).data;
+      return data.keys().hasAll([
+          'revisionId', 'studentId', 'courseId', 'assignmentId', 'score',
+          'maxPoints', 'status', 'feedback', 'gradedBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'revisionId', 'studentId', 'courseId', 'assignmentId', 'score',
+          'maxPoints', 'status', 'feedback', 'gradedBy', 'createdAt'
+        ])
+        && data.revisionId == revisionId
+        && data.studentId == studentId
+        && data.courseId == courseId
+        && data.assignmentId == activityId
+        && parent != null
+        && data.maxPoints == parent.maxPoints
+        && data.score is number
+        && data.score >= 0
+        && data.score <= data.maxPoints
+        && data.status in ['draft', 'published']
+        && data.feedback is string
+        && data.feedback.size() <= 5000
+        && data.gradedBy == request.auth.uid
+        && data.createdAt == request.time
+        && student.uid == studentId
+        && student.role == 'student'
+        && student.status == 'approved'
+        && enrollment.studentId == studentId
+        && enrollment.courseId == courseId
+        && enrollment.status == 'active'
+        && submission.studentId == studentId
+        && submission.status in ['submitted', 'graded'];
     }
 
 
@@ -527,20 +959,14 @@ service cloud.firestore {
           && resource.data.status == 'published'
         );
 
-      allow create: if false;
+      allow create: if isApprovedAdmin()
+        ? validAdminCourseCreate(request.resource.data, courseId)
+        : validInstructorCourseCreate(request.resource.data, courseId);
 
-      allow update: if isAssignedInstructor(courseId)
-        && request.resource.data.diff(resource.data)
-          .affectedKeys()
-          .hasOnly([
-            'title',
-            'description',
-            'updatedAt'
-          ])
-        && validNonEmptyString(request.resource.data.title, 150)
-        && request.resource.data.description is string
-        && request.resource.data.description.size() <= 5000
-        && request.resource.data.updatedAt == request.time;
+      allow update: if request.method == 'update'
+        && (isApprovedAdmin()
+          ? validAdminCourseUpdate(request.resource.data, resource.data, courseId)
+          : validInstructorCourseUpdate(request.resource.data, resource.data, courseId));
 
       allow delete: if false;
 
@@ -565,7 +991,42 @@ service cloud.firestore {
           || isAssignedInstructor(courseId)
           || isApprovedAdmin();
 
-        allow create, update, delete: if false;
+        // Document ID equals the student UID, so one course can have at most
+        // one enrollment record for each student. Only admins can activate it.
+        allow create: if request.resource.data.keys().hasOnly([
+            'studentId', 'courseId', 'status', 'assignedBy', 'createdAt', 'updatedAt'
+          , 'studentName', 'studentNumber'
+          ])
+          && validAdminAssignedEnrollment(
+          request.resource.data,
+          courseId,
+          studentId
+        )
+          && request.resource.data.createdAt == request.time;
+
+        // Re-activate an existing non-active record in place. Identity and
+        // creation time remain fixed; active records cannot be reassigned.
+        allow update: if resource.data.studentId == studentId
+          && resource.data.courseId == courseId
+          && resource.data.status != 'active'
+          && request.resource.data.diff(resource.data)
+            .affectedKeys()
+            .hasOnly(['status', 'assignedBy', 'studentName', 'studentNumber', 'createdAt', 'updatedAt'])
+          && validAdminAssignedEnrollment(
+            request.resource.data,
+            courseId,
+            studentId
+          )
+          && (
+            request.resource.data.createdAt == resource.data.createdAt
+            || (
+              (!('createdAt' in resource.data)
+                || !(resource.data.createdAt is timestamp))
+              && request.resource.data.createdAt == request.time
+            )
+          );
+
+        allow delete: if false;
       }
 
       match /enrollmentRequests/{studentId} {
@@ -629,6 +1090,9 @@ service cloud.firestore {
             'title',
             'description',
             'status',
+            'materialType',
+            'moduleTitle',
+            'resourceUrl',
             'attachments',
             'createdBy',
             'createdAt',
@@ -640,6 +1104,9 @@ service cloud.firestore {
             'title',
             'description',
             'status',
+            'materialType',
+            'moduleTitle',
+            'resourceUrl',
             'attachments',
             'createdBy',
             'createdAt',
@@ -651,19 +1118,27 @@ service cloud.firestore {
           && request.resource.data.description is string
           && request.resource.data.description.size() <= 5000
           && request.resource.data.status in ['draft', 'published']
-          && request.resource.data.attachments is list
-          && request.resource.data.attachments.size() <= 5
+          && request.resource.data.materialType in ['lecture', 'slides', 'reading', 'multimedia', 'other']
+          && request.resource.data.moduleTitle is string
+          && request.resource.data.moduleTitle.size() <= 120
+          && request.resource.data.resourceUrl is string
+          && request.resource.data.resourceUrl.size() <= 2000
+          && (request.resource.data.resourceUrl == '' || request.resource.data.resourceUrl.matches('^https://.+'))
+          && validMaterialAttachments(request.resource.data, courseId, materialId, request.auth.uid)
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time;
 
-        allow update: if canManageCourse(courseId)
+        allow update: if request.method == 'update' && canManageCourse(courseId)
           && request.resource.data.diff(resource.data)
             .affectedKeys()
             .hasOnly([
               'title',
               'description',
               'status',
+              'materialType',
+              'moduleTitle',
+              'resourceUrl',
               'attachments',
               'updatedAt'
             ])
@@ -671,8 +1146,15 @@ service cloud.firestore {
           && request.resource.data.description is string
           && request.resource.data.description.size() <= 5000
           && request.resource.data.status in ['draft', 'published']
-          && request.resource.data.attachments is list
-          && request.resource.data.attachments.size() <= 5
+          && request.resource.data.materialType in ['lecture', 'slides', 'reading', 'multimedia', 'other']
+          && request.resource.data.moduleTitle is string
+          && request.resource.data.moduleTitle.size() <= 120
+          && request.resource.data.resourceUrl is string
+          && request.resource.data.resourceUrl.size() <= 2000
+          && (request.resource.data.resourceUrl == '' || request.resource.data.resourceUrl.matches('^https://.+'))
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['attachments'])
+            || resource.data.createdBy == request.auth.uid)
+          && validMaterialAttachments(request.resource.data, courseId, materialId, resource.data.createdBy)
           && request.resource.data.updatedAt == request.time;
 
         allow delete: if false;
@@ -694,22 +1176,14 @@ service cloud.firestore {
 
         allow create: if canCreateAssignment(courseId)
           && validAssignmentCreatePayload(request.resource.data, courseId, assignmentId)
-          && validOptionalAssignmentAttachments(
-            request.resource.data,
-            courseId,
-            assignmentId
-          );
+          && validOptionalAssignmentAttachments(request.resource.data, courseId, assignmentId);
 
-        allow update: if resource != null
+        allow update: if request.method == 'update' && resource != null
           && canManageCourse(courseId)
           && validAssignmentUpdatePayload(request.resource.data, resource.data)
           && (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['attachments'])
-            || validOptionalAssignmentAttachments(
-              request.resource.data,
-              courseId,
-              assignmentId
-            )
+            || validOptionalAssignmentAttachments(request.resource.data, courseId, assignmentId)
           );
 
         allow delete: if false;
@@ -724,6 +1198,7 @@ service cloud.firestore {
           allow get: if (
               isApprovedStudent()
               && request.auth.uid == studentId
+              && hasActiveEnrollment(courseId)
             )
             || isAssignedInstructor(courseId)
             || isApprovedAdmin();
@@ -738,11 +1213,14 @@ service cloud.firestore {
             || isApprovedAdmin();
 
           allow create: if canSubmitAssignment(courseId, assignmentId, studentId)
+            && request.resource.data.status in ['draft', 'submitted']
             && validStudentSubmission(request.resource.data, courseId, assignmentId, studentId)
             && request.resource.data.createdAt == request.time;
 
-          allow update: if canSubmitAssignment(courseId, assignmentId, studentId)
+          allow update: if request.method == 'update' && canSubmitAssignment(courseId, assignmentId, studentId)
             && resource.data.studentId == studentId
+            && resource.data.status != 'submitted'
+            && request.resource.data.status in ['draft', 'submitted']
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
               'status', 'notes', 'attachments', 'submittedAt', 'updatedAt'
             ])
@@ -779,6 +1257,7 @@ service cloud.firestore {
           allow get: if (
               isApprovedStudent()
               && request.auth.uid == studentId
+              && hasActiveEnrollment(courseId)
               && (resource == null || resource.data.status == 'published')
             )
             || isAssignedInstructor(courseId)
@@ -794,7 +1273,31 @@ service cloud.firestore {
             || isAssignedInstructor(courseId)
             || isApprovedAdmin();
 
-          allow create, update, delete: if false;
+          allow create: if canManageCourse(courseId)
+            && validGradePayload(
+              request.resource.data,
+              courseId,
+              assignmentId,
+              studentId,
+              assignmentPath(courseId, assignmentId),
+              'assignments'
+            );
+
+          allow update: if request.method == 'update' && canManageCourse(courseId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'score', 'status', 'feedback', 'gradedBy', 'publishedAt', 'updatedAt'
+            ])
+            && request.resource.data.createdAt == resource.data.createdAt
+            && validGradePayload(
+              request.resource.data,
+              courseId,
+              assignmentId,
+              studentId,
+              assignmentPath(courseId, assignmentId),
+              'assignments'
+            );
+
+          allow delete: if false;
 
 
           // =================================
@@ -806,7 +1309,174 @@ service cloud.firestore {
             allow get, list: if isAssignedInstructor(courseId)
               || isApprovedAdmin();
 
-            allow create, update, delete: if false;
+            allow create: if canManageCourse(courseId)
+              && validGradeRevision(
+                request.resource.data,
+                courseId,
+                assignmentId,
+                studentId,
+                assignmentPath(courseId, assignmentId),
+                revisionId,
+                'assignments'
+              );
+            allow update, delete: if false;
+          }
+        }
+      }
+
+      match /studentNotes/{studentId} {
+        allow get, list: if isApprovedAdmin() || isAssignedInstructor(courseId);
+
+        allow create: if request.method == 'create'
+          && canManageCourse(courseId)
+          && isActiveEnrolledStudent(courseId, studentId)
+          && request.resource.data.keys().hasAll([
+            'studentId', 'courseId', 'note', 'updatedBy', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'studentId', 'courseId', 'note', 'updatedBy', 'updatedAt'
+          ])
+          && request.resource.data.studentId == studentId
+          && request.resource.data.courseId == courseId
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 2000
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if request.method == 'update'
+          && canManageCourse(courseId)
+          && isActiveEnrolledStudent(courseId, studentId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'note', 'updatedBy', 'updatedAt'
+          ])
+          && request.resource.data.studentId == resource.data.studentId
+          && request.resource.data.courseId == resource.data.courseId
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 2000
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if false;
+      }
+
+      match /assessments/{assessmentId} {
+        allow get, list: if isApprovedAdmin()
+          || isAssignedInstructor(courseId)
+          || (hasActiveEnrollment(courseId)
+            && resource.data.status in ['published', 'closed']
+            && validAssessmentQuestions(resource.data.questions));
+
+        allow create: if canManageCourse(courseId)
+          && validAssessmentPayload(request.resource.data, courseId, assessmentId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+
+        allow update: if request.method == 'update' && canManageCourse(courseId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title', 'description', 'assessmentType', 'durationMinutes',
+            'dueAt', 'status', 'questions', 'updatedAt'
+          ])
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && validAssessmentPayload(request.resource.data, courseId, assessmentId);
+
+        allow delete: if false;
+
+        match /answerKeys/{answerKeyId} {
+          allow get, list: if isApprovedAdmin() || isAssignedInstructor(courseId);
+
+          allow create, update: if canManageCourse(courseId)
+            && answerKeyId == 'current'
+            && request.resource.data.keys().hasAll([
+              'answerKeyId', 'assessmentId', 'courseId', 'answers', 'updatedBy', 'updatedAt'
+            ])
+            && request.resource.data.keys().hasOnly([
+              'answerKeyId', 'assessmentId', 'courseId', 'answers', 'updatedBy', 'updatedAt'
+            ])
+            && request.resource.data.answerKeyId == answerKeyId
+            && request.resource.data.assessmentId == assessmentId
+            && request.resource.data.courseId == courseId
+            && request.resource.data.answers is map
+            && validAssessmentAnswerKey(
+              request.resource.data.answers,
+              getAfter(assessmentPath(courseId, assessmentId)).data
+            )
+            && request.resource.data.updatedBy == request.auth.uid
+            && request.resource.data.updatedAt == request.time;
+
+          allow delete: if false;
+        }
+
+        match /submissions/{studentId} {
+          allow get: if (isApprovedStudent() && request.auth.uid == studentId && hasActiveEnrollment(courseId))
+            || isAssignedInstructor(courseId)
+            || isApprovedAdmin();
+          allow list: if (isAssignedInstructor(courseId) || isApprovedAdmin());
+
+          allow create: if canSubmitAssessment(courseId, assessmentId, studentId)
+            && request.resource.data.status in ['draft', 'submitted']
+            && validAssessmentSubmission(request.resource.data, courseId, assessmentId, studentId)
+            && request.resource.data.createdAt == request.time;
+
+          allow update: if request.method == 'update' && canSubmitAssessment(courseId, assessmentId, studentId)
+            && resource.data.studentId == studentId
+            && resource.data.status != 'submitted'
+            && request.resource.data.status in ['draft', 'submitted']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status', 'answers', 'submittedAt', 'updatedAt'
+            ])
+            && validAssessmentSubmission(request.resource.data, courseId, assessmentId, studentId)
+            && request.resource.data.createdAt == resource.data.createdAt;
+
+          allow delete: if false;
+        }
+
+        match /grades/{studentId} {
+          allow get: if (isApprovedStudent()
+              && request.auth.uid == studentId
+              && hasActiveEnrollment(courseId)
+              && (resource == null || resource.data.status == 'published'))
+            || isAssignedInstructor(courseId)
+            || isApprovedAdmin();
+          allow list: if (isAssignedInstructor(courseId) || isApprovedAdmin());
+
+          allow create: if canManageCourse(courseId)
+            && validGradePayload(
+              request.resource.data,
+              courseId,
+              assessmentId,
+              studentId,
+              assessmentPath(courseId, assessmentId),
+              'assessments'
+            );
+          allow update: if request.method == 'update' && canManageCourse(courseId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'score', 'status', 'feedback', 'gradedBy', 'publishedAt', 'updatedAt'
+            ])
+            && request.resource.data.createdAt == resource.data.createdAt
+            && validGradePayload(
+              request.resource.data,
+              courseId,
+              assessmentId,
+              studentId,
+              assessmentPath(courseId, assessmentId),
+              'assessments'
+            );
+          allow delete: if false;
+
+          match /revisions/{revisionId} {
+            allow get, list: if isAssignedInstructor(courseId) || isApprovedAdmin();
+            allow create: if canManageCourse(courseId)
+              && validGradeRevision(
+                request.resource.data,
+                courseId,
+                assessmentId,
+                studentId,
+                assessmentPath(courseId, assessmentId),
+                revisionId,
+                'assessments'
+              );
+            allow update, delete: if false;
           }
         }
       }

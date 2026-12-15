@@ -1,0 +1,81 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function profile() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data; }
+    function approved(role) { return signedIn() && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) && profile().status == 'approved' && profile().role == role; }
+    function course(courseId) { return firestore.get(/databases/(default)/documents/courses/$(courseId)).data; }
+    function assignedInstructor(courseId) {
+      return approved('instructor') && course(courseId).instructorIds is list
+        && request.auth.uid in course(courseId).instructorIds;
+    }
+    function activeStudent(courseId, studentId) {
+      return approved('student') && request.auth.uid == studentId
+        && firestore.get(/databases/(default)/documents/courses/$(courseId)/enrollments/$(studentId)).data.status == 'active'
+        && firestore.get(/databases/(default)/documents/courses/$(courseId)/enrollments/$(studentId)).data.studentId == studentId;
+    }
+    function allowedFile() {
+      return request.resource.size > 0 && request.resource.size <= 26214400
+        && request.resource.contentType in [
+          'application/pdf', 'application/zip', 'application/x-zip-compressed',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'text/plain', 'text/csv', 'image/png', 'image/jpeg'
+        ];
+    }
+    function listedMaterialFile(courseId, materialId, fileId) {
+      let material = firestore.get(/databases/(default)/documents/courses/$(courseId)/materials/$(materialId)).data;
+      return material != null && ('attachments' in material) && material.attachments is list
+        && material.attachments.hasAny([{
+          'fileId': fileId, 'fileName': resource.metadata.originalName,
+          'storagePath': 'courses/' + courseId + '/materials/' + materialId + '/' + resource.metadata.ownerId + '/' + fileId,
+          'contentType': resource.contentType, 'sizeBytes': resource.size
+        }]);
+    }
+    function listedSubmissionFile(courseId, assignmentId, studentId, fileId) {
+      let submission = firestore.get(/databases/(default)/documents/courses/$(courseId)/assignments/$(assignmentId)/submissions/$(studentId)).data;
+      return submission != null && ('attachments' in submission) && submission.attachments is list
+        && submission.attachments.hasAny([{
+          'fileId': fileId, 'fileName': resource.metadata.originalName,
+          'storagePath': 'courses/' + courseId + '/assignments/' + assignmentId + '/submissions/' + studentId + '/' + fileId,
+          'contentType': resource.contentType, 'sizeBytes': resource.size
+        }]);
+    }
+
+    match /courses/{courseId}/materials/{materialId}/{ownerId}/{fileId} {
+      allow create: if fileId.matches('^[A-Za-z0-9_-]{1,128}$') && allowedFile()
+        && request.resource.metadata.ownerId == request.auth.uid
+        && assignedInstructor(courseId) && ownerId == request.auth.uid
+        && firestore.get(/databases/(default)/documents/courses/$(courseId)/materials/$(materialId)).data.createdBy == request.auth.uid;
+      allow update: if false;
+      allow get: if signedIn() && resource.metadata.ownerId == request.auth.uid
+        && assignedInstructor(courseId)
+        && listedMaterialFile(courseId, materialId, fileId);
+      allow get: if activeStudent(courseId, request.auth.uid)
+        && firestore.get(/databases/(default)/documents/courses/$(courseId)/materials/$(materialId)).data.status == 'published'
+        && listedMaterialFile(courseId, materialId, fileId);
+      allow get: if approved('admin') && listedMaterialFile(courseId, materialId, fileId);
+      allow delete: if signedIn() && resource.metadata.ownerId == request.auth.uid
+        && assignedInstructor(courseId)
+        && firestore.get(/databases/(default)/documents/courses/$(courseId)/materials/$(materialId)).data.createdBy == request.auth.uid;
+    }
+
+    match /courses/{courseId}/assignments/{assignmentId}/submissions/{studentId}/{fileId} {
+      allow create: if fileId.matches('^[A-Za-z0-9_-]{1,128}$') && allowedFile()
+        && request.resource.metadata.ownerId == request.auth.uid && studentId == request.auth.uid
+        && activeStudent(courseId, studentId)
+        && firestore.get(/databases/(default)/documents/courses/$(courseId)/assignments/$(assignmentId)).data.status == 'published'
+        && firestore.get(/databases/(default)/documents/courses/$(courseId)/assignments/$(assignmentId)).data.dueAt > request.time;
+      allow update: if false;
+      allow get: if activeStudent(courseId, studentId) && resource.metadata.ownerId == request.auth.uid
+        && listedSubmissionFile(courseId, assignmentId, studentId, fileId);
+      allow get: if assignedInstructor(courseId)
+        && listedSubmissionFile(courseId, assignmentId, studentId, fileId);
+      allow get: if approved('admin') && listedSubmissionFile(courseId, assignmentId, studentId, fileId);
+      allow delete: if activeStudent(courseId, studentId) && resource.metadata.ownerId == request.auth.uid;
+    }
+
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}

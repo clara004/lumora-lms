@@ -1,0 +1,74 @@
+<app-page-header
+  eyebrow="Admin Workspace"
+  title="Course Management"
+  subtitle="Create, update, publish, and archive course records while preserving enrollment and learning history."
+>
+  <div page-actions class="course-actions">
+    <button type="button" class="btn btn-secondary btn-sm" (click)="loadCourses()" [disabled]="loading()">Refresh</button>
+    <button type="button" class="btn btn-primary btn-sm" (click)="openCreate()">Add course</button>
+  </div>
+</app-page-header>
+
+@if (notice(); as message) { <div class="alert alert-success" role="status">{{ message }}</div> }
+@if (error(); as message) { <div class="alert alert-error" role="alert">{{ message }}</div> }
+
+<app-surface-card [compact]="true" class="course-filter-card">
+  <div class="course-summary" aria-live="polite">
+    <span>Total: {{ counts().total }}</span><span>Published: {{ counts().published }}</span>
+    <span>Drafts: {{ counts().draft }}</span><span>Archived: {{ counts().archived }}</span>
+  </div>
+  <div class="course-filters">
+    <div class="form-field">
+      <label class="form-label" for="course-search">Search courses</label>
+      <input id="course-search" class="form-input" type="search" placeholder="Title, code, category, or term" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="course-status">Status</label>
+      <select id="course-status" class="form-input" [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+        <option value="all">All statuses</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option>
+      </select>
+    </div>
+  </div>
+</app-surface-card>
+
+@if (editorOpen()) {
+  <app-surface-card [title]="editingId() ? 'Edit course' : 'Add course'" subtitle="Required fields are marked. Saving changes course details only.">
+    <form [formGroup]="form" (ngSubmit)="saveCourse()" class="course-form" novalidate>
+      <div class="course-form-grid">
+        <div class="form-field"><label class="form-label" for="course-title">Course title *</label><input id="course-title" class="form-input" formControlName="title" maxlength="150" required />@if (form.controls.title.touched && form.controls.title.invalid) { <small class="field-error">Enter a title up to 150 characters.</small> }</div>
+        <div class="form-field"><label class="form-label" for="course-code">Course code *</label><input id="course-code" class="form-input" formControlName="code" maxlength="32" required /></div>
+        <div class="form-field"><label class="form-label" for="course-status-edit">Status</label><select id="course-status-edit" class="form-input" formControlName="status"><option value="draft">Draft</option><option value="published">Published</option></select></div>
+        <div class="form-field"><label class="form-label" for="course-credits">Credits *</label><input id="course-credits" class="form-input" type="number" min="0" max="30" step="1" formControlName="credits" /></div>
+        <div class="form-field"><label class="form-label" for="course-category">Category</label><input id="course-category" class="form-input" formControlName="category" maxlength="80" /></div>
+        <div class="form-field"><label class="form-label" for="course-term">Term</label><input id="course-term" class="form-input" formControlName="term" maxlength="80" placeholder="Fall 2026" /></div>
+        <div class="form-field"><label class="form-label" for="course-department">Department</label><input id="course-department" class="form-input" formControlName="department" maxlength="120" /></div>
+        <div class="form-field"><label class="form-label" for="course-level">Level</label><input id="course-level" class="form-input" formControlName="level" maxlength="80" /></div>
+        <div class="form-field"><label class="form-label" for="course-capacity">Capacity *</label><input id="course-capacity" class="form-input" type="number" min="1" max="2000" step="1" formControlName="capacity" /></div>
+        <div class="form-field"><label class="form-label" for="course-instructor">Instructor display name</label><input id="course-instructor" class="form-input" formControlName="instructorName" maxlength="120" /></div>
+        <fieldset class="form-field course-form-grid__wide instructor-picker"><legend class="form-label">Assigned instructors</legend><p class="course-help">Only approved instructor accounts can manage this course.</p>
+          @for (instructor of instructors(); track instructor.uid) {
+            <label class="instructor-option"><input type="checkbox" [checked]="form.controls.instructorIds.value.includes(instructor.uid)" [disabled]="instructor.status !== 'approved' && !form.controls.instructorIds.value.includes(instructor.uid)" (change)="toggleInstructor(instructor.uid, $any($event.target).checked)" /><span><strong>{{ instructor.displayName }}</strong><small>{{ instructor.email }} · {{ instructor.status }}</small></span></label>
+          }
+          @if (instructors().length === 0) { <p class="course-help">No instructor accounts are available. Courses can be assigned later.</p> }
+        </fieldset>
+        <div class="form-field"><label class="form-label" for="course-schedule">Schedule</label><input id="course-schedule" class="form-input" formControlName="schedule" maxlength="150" /></div>
+        <div class="form-field"><label class="form-label" for="course-location">Location</label><input id="course-location" class="form-input" formControlName="location" maxlength="150" /></div>
+        <div class="form-field course-form-grid__wide"><label class="form-label" for="course-image">Image URL</label><input id="course-image" class="form-input" formControlName="imageUrl" maxlength="500" /></div>
+        <div class="form-field course-form-grid__wide"><label class="form-label" for="course-description">Description</label><textarea id="course-description" class="form-input" rows="4" formControlName="description" maxlength="5000"></textarea></div>
+      </div>
+      <div class="course-actions"><button type="button" class="btn btn-secondary btn-sm" (click)="closeEditor()" [disabled]="saving()">Cancel</button><button type="submit" class="btn btn-primary btn-sm" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save course' }}</button></div>
+    </form>
+  </app-surface-card>
+}
+
+<app-surface-card title="Courses" subtitle="Archived courses are unavailable for new student enrollment. Historical records are retained.">
+  @if (loading()) { <p class="course-state" role="status">Loading courses…</p> }
+  @else if (visibleCourses().length === 0) { <p class="course-state">No courses match these filters.</p> }
+  @else {
+    <div class="course-table-wrap"><table class="course-table"><thead><tr><th>Course</th><th>Details</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody>
+      @for (course of visibleCourses(); track course.id) {
+        <tr><td><strong>{{ course.title }}</strong><span class="course-code">{{ course.code }}</span></td><td>{{ course.category || '—' }} · {{ course.credits }} credits · {{ course.term || 'Term not set' }}</td><td><span class="course-status" [class]="'course-status course-status--' + course.status">{{ statusLabel(course.status) }}</span></td><td>{{ course.updatedAt?.toDate() ?? null | date:'mediumDate' }}</td><td class="course-row-actions"><button type="button" class="btn btn-secondary btn-sm" (click)="openEdit(course)" [disabled]="course.status === 'archived'">Edit</button><button type="button" class="btn btn-secondary btn-sm" (click)="archiveCourse(course)" [disabled]="course.status === 'archived' || saving()">Archive</button></td></tr>
+      }
+    </tbody></table></div>
+  }
+</app-surface-card>

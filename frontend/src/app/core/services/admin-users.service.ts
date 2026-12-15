@@ -3,8 +3,9 @@ import {
   Firestore,
   QueryConstraint,
   Timestamp,
-  doc,
   collection,
+  doc,
+  getDoc,
   getDocs,
   orderBy,
   query,
@@ -38,6 +39,21 @@ export interface AdminUserMutationResult {
   auditLogId: string;
 }
 
+export interface AssignableCourse {
+  id: string;
+  title: string;
+  code: string;
+}
+
+export interface CourseEnrollment {
+  studentId: string;
+  courseId: string;
+  status: string;
+  studentName: string;
+  studentEmail: string;
+  assignedBy: string | null;
+}
+
 export interface AdminUsersGateway {
   listUserDocs(filter: AdminUserFilter): Promise<Array<{ id: string; data: Record<string, unknown> }>>;
   callFunction<TReq, TRes>(name: string, payload: TReq): Promise<TRes>;
@@ -64,6 +80,107 @@ export class AdminUsersService {
     return rawDocs
       .map((entry) => this.parseProfile(entry.id, entry.data))
       .filter((profile): profile is UserProfile => profile !== null);
+  }
+
+  async listApprovedStudents(): Promise<UserProfile[]> {
+    const rawDocs = await this.queryUsersFromFirestore({ role: 'student', status: 'approved' });
+    return rawDocs
+      .map((entry) => this.parseProfile(entry.id, entry.data))
+      .filter((profile): profile is UserProfile => profile?.role === 'student' && profile.status === 'approved');
+  }
+
+  async listAssignableCourses(): Promise<AssignableCourse[]> {
+    const snapshot = await getDocs(query(
+      collection(this.firestore, 'courses'),
+      where('status', '==', 'published'),
+    ));
+    return snapshot.docs.map((course) => ({
+      id: course.id,
+      title: typeof course.data()['title'] === 'string' ? course.data()['title'] as string : course.id,
+      code: typeof course.data()['code'] === 'string' ? course.data()['code'] as string : course.id,
+    })).sort((left, right) => left.title.localeCompare(right.title));
+  }
+
+  async listCourseEnrollments(courseId: string): Promise<CourseEnrollment[]> {
+    this.validateDocumentId(courseId, 'Course');
+    const snapshot = await getDocs(collection(this.firestore, 'courses', courseId, 'enrollments'));
+    return Promise.all(snapshot.docs.map(async (enrollment) => {
+      const data = enrollment.data();
+      const studentId = typeof data['studentId'] === 'string' ? data['studentId'] : enrollment.id;
+      const student = await getDoc(doc(this.firestore, 'users', studentId));
+      const profile = student.exists() ? student.data() : {};
+      return {
+        studentId,
+        courseId,
+        status: typeof data['status'] === 'string' ? data['status'] : 'unknown',
+        studentName: typeof profile['displayName'] === 'string' ? profile['displayName'] : studentId,
+        studentEmail: typeof profile['email'] === 'string' ? profile['email'] : '',
+        assignedBy: typeof data['assignedBy'] === 'string' ? data['assignedBy'] : null,
+      };
+    }));
+  }
+
+  async assignStudentToCourse(studentId: string, courseId: string): Promise<void> {
+    const adminUid = this.auth.currentUser?.uid;
+    if (!adminUid) throw new Error('Your session has expired. Please sign in again.');
+    this.validateDocumentId(studentId, 'Student');
+    this.validateDocumentId(courseId, 'Course');
+
+    const studentRef = doc(this.firestore, 'users', studentId);
+    const courseRef = doc(this.firestore, 'courses', courseId);
+    const enrollmentRef = doc(this.firestore, 'courses', courseId, 'enrollments', studentId);
+
+    await runTransaction(this.firestore, async (transaction) => {
+      const [studentSnapshot, courseSnapshot, enrollmentSnapshot] = await Promise.all([
+        transaction.get(studentRef),
+        transaction.get(courseRef),
+        transaction.get(enrollmentRef),
+      ]);
+      if (!studentSnapshot.exists() || studentSnapshot.data()['role'] !== 'student' || studentSnapshot.data()['status'] !== 'approved') {
+        throw new Error('Only approved student accounts can be assigned to a course.');
+      }
+      if (!courseSnapshot.exists() || courseSnapshot.data()['status'] !== 'published') {
+        throw new Error('Only published courses are available for assignment.');
+      }
+      if (enrollmentSnapshot.exists() && enrollmentSnapshot.data()['status'] === 'active') {
+        throw new Error('This student is already assigned to the selected course.');
+      }
+
+      const now = serverTimestamp();
+      const studentName = typeof studentSnapshot.data()['displayName'] === 'string'
+        ? studentSnapshot.data()['displayName'].trim().slice(0, 100) : studentId;
+      const studentNumber = typeof studentSnapshot.data()['studentNumber'] === 'string'
+        ? studentSnapshot.data()['studentNumber'].slice(0, 40) : '';
+      if (enrollmentSnapshot.exists()) {
+        const existing = enrollmentSnapshot.data();
+        const existingCreatedAt = existing['createdAt'];
+        transaction.update(enrollmentRef, {
+          status: 'active',
+          assignedBy: adminUid,
+          studentName,
+          studentNumber,
+          ...(!(existingCreatedAt instanceof Timestamp) ? { createdAt: now } : {}),
+          updatedAt: now,
+        });
+      } else {
+        transaction.set(enrollmentRef, {
+          studentId,
+          courseId,
+          status: 'active',
+          assignedBy: adminUid,
+          studentName,
+          studentNumber,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    });
+  }
+
+  private validateDocumentId(value: string, label: string): void {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
+      throw new Error(`${label} ID is invalid.`);
+    }
   }
 
   approveStudent(

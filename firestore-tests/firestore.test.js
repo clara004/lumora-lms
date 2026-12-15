@@ -30,6 +30,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const PROJECT_ID = 'lumora-lms-c60f8';
+const FIRESTORE_EMULATOR_PORT = Number(process.env.FIRESTORE_EMULATOR_PORT ?? 8080);
 
 let testEnv;
 
@@ -66,7 +67,7 @@ function gradePath(studentId = 'student-1') {
   return `${assignmentPath()}/grades/${studentId}`;
 }
 
-function validAssignmentData(assignmentId, createdBy = 'instructor-1') {
+function validAssignmentData(assignmentId, createdBy = 'instructor-1', overrides = {}) {
   return {
     assignmentId,
     courseId: 'course-a',
@@ -77,7 +78,45 @@ function validAssignmentData(assignmentId, createdBy = 'instructor-1') {
     status: 'draft',
     createdBy,
     createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
+    updatedAt: serverTimestamp(),
+    ...overrides,
+  };
+}
+
+function validAssessmentData(assessmentId, createdBy = 'instructor-1', overrides = {}) {
+  return {
+    assessmentId,
+    courseId: 'course-a',
+    title: 'HCI Quiz',
+    description: 'Answer the questions.',
+    assessmentType: 'quiz',
+    durationMinutes: 30,
+    maxPoints: 10,
+    dueAt: Timestamp.fromDate(new Date('2027-01-15T12:00:00Z')),
+    status: 'published',
+    questions: [{ id: 'q1', prompt: 'Pick one', questionType: 'mcq', options: ['A', 'B'], points: 10 }],
+    createdBy,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...overrides,
+  };
+}
+
+function validAssessmentSubmissionData(studentId, assessmentId) {
+  return {
+    submissionId: studentId, studentId, courseId: 'course-a', assessmentId,
+    status: 'submitted', answers: { q1: 'B' }, submittedAt: serverTimestamp(),
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  };
+}
+
+function validGradeData(studentId, activityId, overrides = {}) {
+  return {
+    gradeId: studentId, studentId, courseId: 'course-a', assignmentId: activityId,
+    score: 8, maxPoints: 10, status: 'published', feedback: 'Good work.',
+    gradedBy: 'instructor-1', publishedAt: serverTimestamp(),
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    ...overrides,
   };
 }
 
@@ -125,6 +164,31 @@ function validRegistrationDraftData(uid, overrides = {}) {
   };
 }
 
+function validCourseData(courseId, overrides = {}) {
+  return {
+    courseId,
+    title: 'Human Computer Interaction',
+    code: 'CS-412',
+    description: 'Study interaction design and usability.',
+    status: 'draft',
+    credits: 3,
+    instructorIds: [],
+    instructorName: '',
+    category: 'Design & HCI',
+    term: 'Fall 2026',
+    schedule: '',
+    location: '',
+    capacity: 60,
+    level: 'Undergraduate',
+    department: 'Computing',
+    imageUrl: '',
+    createdBy: 'admin-1',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...overrides,
+  };
+}
+
 before(async () => {
   const rules = readFileSync(
     resolve(__dirname, '../firestore.rules'),
@@ -135,7 +199,7 @@ before(async () => {
     projectId: PROJECT_ID,
     firestore: {
       host: '127.0.0.1',
-      port: 8080,
+      port: FIRESTORE_EMULATOR_PORT,
       rules
     }
   });
@@ -156,6 +220,11 @@ before(async () => {
       },
       {
         uid: 'student-2',
+        role: 'student',
+        status: 'approved'
+      },
+      {
+        uid: 'student-3',
         role: 'student',
         status: 'approved'
       },
@@ -225,6 +294,27 @@ before(async () => {
       instructorIds: ['instructor-1']
     });
 
+    await setDoc(doc(db, 'courses/course-admin-edit'), validCourseData('course-admin-edit', {
+      status: 'published', createdAt: Timestamp.fromDate(new Date('2026-01-01T00:00:00Z')),
+      updatedAt: Timestamp.fromDate(new Date('2026-01-01T00:00:00Z')),
+    }));
+    await setDoc(doc(db, 'courses/course-admin-archive'), validCourseData('course-admin-archive', {
+      status: 'published', createdAt: Timestamp.fromDate(new Date('2026-01-02T00:00:00Z')),
+      updatedAt: Timestamp.fromDate(new Date('2026-01-02T00:00:00Z')),
+    }));
+    await setDoc(doc(db, 'courses/course-admin-archive/enrollments/student-1'), {
+      studentId: 'student-1', courseId: 'course-admin-archive', status: 'active',
+    });
+    await setDoc(doc(db, 'courses/course-admin-archive/assignments/history-assignment'), {
+      assignmentId: 'history-assignment', courseId: 'course-admin-archive', title: 'Historical assignment', status: 'closed',
+    });
+    await setDoc(doc(db, 'courses/course-admin-archive/assignments/history-assignment/submissions/student-1'), {
+      studentId: 'student-1', courseId: 'course-admin-archive', assignmentId: 'history-assignment', status: 'submitted',
+    });
+    await setDoc(doc(db, 'courses/course-admin-archive/assignments/history-assignment/grades/student-1'), {
+      studentId: 'student-1', courseId: 'course-admin-archive', assignmentId: 'history-assignment', score: 95,
+    });
+
     // ENROLLMENTS
 
     await setDoc(
@@ -244,6 +334,24 @@ before(async () => {
         status: 'dropped'
       }
     );
+
+    await setDoc(doc(db, 'courses/course-b/enrollmentRequests/student-2'), {
+      requestId: 'student-2',
+      studentId: 'student-2',
+      courseId: 'course-b',
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+
+    await setDoc(doc(db, 'courses/course-b/enrollmentRequests/student-3'), {
+      requestId: 'student-3',
+      studentId: 'student-3',
+      courseId: 'course-b',
+      status: 'rejected',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
 
     // MATERIALS
 
@@ -266,6 +374,13 @@ before(async () => {
         status: 'draft'
       }
     );
+
+    await setDoc(doc(db, 'courses/course-b/materials/material-b-published'), {
+      materialId: 'material-b-published',
+      courseId: 'course-b',
+      title: 'Course B Material',
+      status: 'published'
+    });
 
     // ASSIGNMENTS
 
@@ -658,7 +773,7 @@ test('Approved students can query published courses', async () => {
     getDocs(publishedCoursesQuery)
   );
 
-  assert.equal(result.size, 2);
+  assert.equal(result.size, 4);
 });
 
 test('Students cannot read draft courses', async () => {
@@ -691,6 +806,209 @@ test('Instructors cannot read another instructor course', async () => {
   await assertFails(
     getDoc(doc(db, 'courses/course-a'))
   );
+});
+
+test('Approved administrators can create courses with validated schema', async () => {
+  const db = authenticatedDb('admin-1', 'admin');
+  await assertSucceeds(setDoc(doc(db, 'courses/course-admin-created'), validCourseData('course-admin-created')));
+});
+
+test('Approved instructors can create draft or published courses owned by themselves', async () => {
+  const db = authenticatedDb('instructor-1', 'instructor');
+  const ownCourse = validCourseData('instructor-owned', {
+    createdBy: 'instructor-1', instructorIds: ['instructor-1'], status: 'draft'
+  });
+  await assertSucceeds(setDoc(doc(db, 'courses/instructor-owned'), ownCourse));
+  await assertDeniedCleanly(setDoc(doc(db, 'courses/instructor-assigned-someone-else'), validCourseData('instructor-assigned-someone-else', {
+    createdBy: 'instructor-1', instructorIds: ['instructor-2']
+  })));
+  await assertDeniedCleanly(setDoc(doc(db, 'courses/instructor-archived'), validCourseData('instructor-archived', {
+    createdBy: 'instructor-1', instructorIds: ['instructor-1'], status: 'archived'
+  })));
+});
+
+test('Administrators can assign only approved instructor IDs to courses', async () => {
+  const adminDb = authenticatedDb('admin-1', 'admin');
+  const courseRef = doc(adminDb, 'courses/course-admin-edit');
+  await assertSucceeds(updateDoc(courseRef, {
+    instructorIds: ['instructor-1'], updatedAt: serverTimestamp()
+  }));
+  await assertDeniedCleanly(updateDoc(courseRef, {
+    instructorIds: ['student-1'], updatedAt: serverTimestamp()
+  }));
+  const instructorDb = authenticatedDb('instructor-2', 'instructor');
+  await assertDeniedCleanly(updateDoc(doc(instructorDb, 'courses/course-admin-edit'), {
+    instructorIds: ['instructor-2'], updatedAt: serverTimestamp()
+  }));
+});
+
+test('Assigned instructors can create assessments without storing answer keys in student-readable documents', async () => {
+  const instructorDb = authenticatedDb('instructor-1', 'instructor');
+  const assessment = validAssessmentData('quiz-rules-test');
+  await assertSucceeds(setDoc(doc(instructorDb, 'courses/course-a/assessments/quiz-rules-test'), assessment));
+  await assertSucceeds(setDoc(doc(instructorDb, 'courses/course-a/assessments/quiz-rules-test/answerKeys/current'), {
+    answerKeyId: 'current', assessmentId: 'quiz-rules-test', courseId: 'course-a',
+    answers: { q1: 'A' }, updatedBy: 'instructor-1', updatedAt: serverTimestamp(),
+  }));
+  const studentDb = authenticatedDb('student-1', 'student');
+  await assertSucceeds(getDoc(doc(studentDb, 'courses/course-a/assessments/quiz-rules-test')));
+  await assertDeniedCleanly(getDoc(doc(studentDb, 'courses/course-a/assessments/quiz-rules-test/answerKeys/current')));
+  const leakedAnswer = validAssessmentData('quiz-with-leaked-answer', 'instructor-1', {
+    questions: [{ ...assessment.questions[0], correctAnswer: 'A' }],
+  });
+  await assertDeniedCleanly(setDoc(doc(instructorDb, 'courses/course-a/assessments/quiz-with-leaked-answer'), leakedAnswer));
+  const unassignedInstructor = authenticatedDb('instructor-2', 'instructor');
+  await assertDeniedCleanly(setDoc(doc(unassignedInstructor, 'courses/course-a/assessments/quiz-forbidden'), validAssessmentData('quiz-forbidden', 'instructor-2')));
+});
+
+test('Students can submit published assessments only for themselves and active course enrollments', async () => {
+  const instructorDb = authenticatedDb('instructor-1', 'instructor');
+  await assertSucceeds(setDoc(doc(instructorDb, 'courses/course-a/assessments/quiz-submission-test'), validAssessmentData('quiz-submission-test')));
+  const studentDb = authenticatedDb('student-1', 'student');
+  await assertSucceeds(setDoc(
+    doc(studentDb, 'courses/course-a/assessments/quiz-submission-test/submissions/student-1'),
+    validAssessmentSubmissionData('student-1', 'quiz-submission-test'),
+  ));
+  await assertDeniedCleanly(setDoc(
+    doc(studentDb, 'courses/course-a/assessments/quiz-submission-test/submissions/student-2'),
+    validAssessmentSubmissionData('student-2', 'quiz-submission-test'),
+  ));
+  const unenrolledDb = authenticatedDb('student-3', 'student');
+  await assertDeniedCleanly(setDoc(
+    doc(unenrolledDb, 'courses/course-a/assessments/quiz-submission-test/submissions/student-3'),
+    validAssessmentSubmissionData('student-3', 'quiz-submission-test'),
+  ));
+});
+
+test('Instructors can grade their own activity submissions; students can read only published grades', async () => {
+  const instructorDb = authenticatedDb('instructor-1', 'instructor');
+  const assessmentId = 'quiz-grading-test';
+  await assertSucceeds(setDoc(doc(instructorDb, `courses/course-a/assessments/${assessmentId}`), validAssessmentData(assessmentId)));
+  const studentDb = authenticatedDb('student-1', 'student');
+  await assertSucceeds(setDoc(doc(studentDb, `courses/course-a/assessments/${assessmentId}/submissions/student-1`), validAssessmentSubmissionData('student-1', assessmentId)));
+  await assertSucceeds(setDoc(doc(instructorDb, `courses/course-a/assessments/${assessmentId}/grades/student-1`), validGradeData('student-1', assessmentId)));
+  await assertSucceeds(getDoc(doc(studentDb, `courses/course-a/assessments/${assessmentId}/grades/student-1`)));
+  await assertDeniedCleanly(updateDoc(doc(studentDb, `courses/course-a/assessments/${assessmentId}/grades/student-1`), {
+    score: 10, updatedAt: serverTimestamp(),
+  }));
+  const anotherInstructor = authenticatedDb('instructor-2', 'instructor');
+  await assertDeniedCleanly(setDoc(doc(anotherInstructor, `courses/course-a/assessments/${assessmentId}/grades/student-1`), validGradeData('student-1', assessmentId)));
+  await assertDeniedCleanly(setDoc(doc(instructorDb, `courses/course-a/assessments/${assessmentId}/grades/student-1/revisions/fake`), {
+    revisionId: 'fake', studentId: 'student-1', courseId: 'course-a', assignmentId: assessmentId,
+    score: 11, maxPoints: 10, status: 'published', feedback: '', gradedBy: 'instructor-1', createdAt: serverTimestamp(),
+  }));
+});
+
+test('Assigned instructors can publish assignment grades within the assignment point limit', async () => {
+  const instructorDb = authenticatedDb('instructor-1', 'instructor');
+  const assignmentId = 'assignment-grade-test';
+  await assertSucceeds(setDoc(doc(instructorDb, `courses/course-a/assignments/${assignmentId}`), validAssignmentData(assignmentId, 'instructor-1', { status: 'published' })));
+  const studentDb = authenticatedDb('student-1', 'student');
+  await assertSucceeds(setDoc(doc(studentDb, `courses/course-a/assignments/${assignmentId}/submissions/student-1`), {
+    ...validStudentSubmissionData('student-1', assignmentId), status: 'submitted', submittedAt: serverTimestamp(),
+  }));
+  const gradeRef = doc(instructorDb, `courses/course-a/assignments/${assignmentId}/grades/student-1`);
+  await assertSucceeds(setDoc(gradeRef, validGradeData('student-1', assignmentId, {
+    maxPoints: 100, score: 90,
+  })));
+  await assertSucceeds(setDoc(doc(instructorDb, `courses/course-a/assignments/${assignmentId}/grades/student-1/revisions/grade-revision-test`), {
+    revisionId: 'grade-revision-test', studentId: 'student-1', courseId: 'course-a', assignmentId,
+    score: 90, maxPoints: 100, status: 'published', feedback: 'Good work.',
+    gradedBy: 'instructor-1', createdAt: serverTimestamp(),
+  }));
+  await assertDeniedCleanly(updateDoc(gradeRef, { score: 101, updatedAt: serverTimestamp() }));
+});
+
+test('Progress notes are limited to managers of a course and its active students', async () => {
+  const instructorDb = authenticatedDb('instructor-1', 'instructor');
+  const note = {
+    studentId: 'student-1', courseId: 'course-a', note: 'Check in next week.',
+    updatedBy: 'instructor-1', updatedAt: serverTimestamp(),
+  };
+  await assertSucceeds(setDoc(doc(instructorDb, 'courses/course-a/studentNotes/student-1'), note));
+  await assertSucceeds(getDoc(doc(instructorDb, 'courses/course-a/studentNotes/student-1')));
+  const otherInstructor = authenticatedDb('instructor-2', 'instructor');
+  await assertDeniedCleanly(setDoc(doc(otherInstructor, 'courses/course-a/studentNotes/student-1'), {
+    ...note, updatedBy: 'instructor-2', updatedAt: serverTimestamp(),
+  }));
+  await assertDeniedCleanly(setDoc(doc(instructorDb, 'courses/course-a/studentNotes/student-3'), {
+    ...note, studentId: 'student-3', updatedAt: serverTimestamp(),
+  }));
+});
+
+test('Only approved administrators can create courses', async () => {
+  const studentDb = authenticatedDb('student-1', 'student');
+  const instructorDb = authenticatedDb('instructor-1', 'instructor');
+  const anonymousDb = unauthenticatedDb();
+  const data = validCourseData('course-forbidden');
+  await assertDeniedCleanly(setDoc(doc(studentDb, 'courses/course-forbidden'), data));
+  await assertDeniedCleanly(setDoc(doc(instructorDb, 'courses/course-forbidden'), data));
+  await assertDeniedCleanly(setDoc(doc(anonymousDb, 'courses/course-forbidden'), data));
+});
+
+test('Administrators cannot hard-delete courses', async () => {
+  const db = authenticatedDb('admin-1', 'admin');
+  await assertDeniedCleanly(deleteDoc(doc(db, 'courses/course-admin-edit')));
+});
+
+test('Administrators can edit course details while immutable instructor and creator fields remain protected', async () => {
+  const db = authenticatedDb('admin-1', 'admin');
+  const ref = doc(db, 'courses/course-admin-edit');
+  await assertSucceeds(updateDoc(ref, {
+    title: 'Updated Interaction Design',
+    description: 'Updated description.',
+    status: 'draft',
+    updatedAt: serverTimestamp(),
+  }));
+  await assertDeniedCleanly(updateDoc(ref, { instructorIds: ['admin-1'], updatedAt: serverTimestamp() }));
+  await assertDeniedCleanly(updateDoc(ref, { createdBy: 'student-1', updatedAt: serverTimestamp() }));
+});
+
+test('Students, instructors, and unauthenticated users cannot edit or archive courses', async () => {
+  const studentDb = authenticatedDb('student-1', 'student');
+  const instructorDb = authenticatedDb('instructor-2', 'instructor');
+  const anonymousDb = unauthenticatedDb();
+  for (const db of [studentDb, instructorDb, anonymousDb]) {
+    await assertDeniedCleanly(updateDoc(doc(db, 'courses/course-admin-edit'), {
+      title: 'Unauthorized change', updatedAt: serverTimestamp(),
+    }));
+    await assertDeniedCleanly(updateDoc(doc(db, 'courses/course-admin-edit'), {
+      status: 'archived', updatedAt: serverTimestamp(),
+    }));
+  }
+});
+
+test('Archiving preserves enrollment, assignment, submission, and grade history and blocks new enrollment', async () => {
+  const adminDb = authenticatedDb('admin-1', 'admin');
+  const studentDb = authenticatedDb('student-2', 'student');
+  const courseRef = doc(adminDb, 'courses/course-admin-archive');
+  await assertSucceeds(updateDoc(courseRef, { status: 'archived', updatedAt: serverTimestamp() }));
+  await assertDeniedCleanly(updateDoc(courseRef, { status: 'published', updatedAt: serverTimestamp() }));
+
+  const enrollment = await getDoc(doc(adminDb, 'courses/course-admin-archive/enrollments/student-1'));
+  const assignment = await getDoc(doc(adminDb, 'courses/course-admin-archive/assignments/history-assignment'));
+  const submission = await getDoc(doc(adminDb, 'courses/course-admin-archive/assignments/history-assignment/submissions/student-1'));
+  const grade = await getDoc(doc(adminDb, 'courses/course-admin-archive/assignments/history-assignment/grades/student-1'));
+  assert.equal(enrollment.exists(), true);
+  assert.equal(assignment.exists(), true);
+  assert.equal(submission.exists(), true);
+  assert.equal(grade.exists(), true);
+
+  await assertDeniedCleanly(setDoc(doc(studentDb, 'courses/course-admin-archive/enrollmentRequests/student-2'), {
+    requestId: 'student-2', studentId: 'student-2', courseId: 'course-admin-archive',
+    status: 'pending', createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  }));
+  await assertDeniedCleanly(setDoc(doc(adminDb, 'courses/course-admin-archive/enrollments/student-2'), {
+    studentId: 'student-2', courseId: 'course-admin-archive', status: 'active',
+    assignedBy: 'admin-1', createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  }));
+});
+
+test('Course create validation rejects malformed fields and unapproved instructor relationships', async () => {
+  const db = authenticatedDb('admin-1', 'admin');
+  await assertDeniedCleanly(setDoc(doc(db, 'courses/course-bad-title'), validCourseData('course-bad-title', { title: 'x'.repeat(151) })));
+  await assertDeniedCleanly(setDoc(doc(db, 'courses/course-bad-instructor'), validCourseData('course-bad-instructor', { instructorIds: ['student-1'] })));
+  await assertDeniedCleanly(setDoc(doc(db, 'courses/course-extra-field'), validCourseData('course-extra-field', { extra: true })));
 });
 
 
@@ -781,6 +1099,82 @@ test('Students cannot create enrollments directly', async () => {
   );
 });
 
+test('Pending and rejected enrollment requests do not grant material access', async () => {
+  const pendingStudent = authenticatedDb('student-2', 'student');
+  const rejectedStudent = authenticatedDb('student-3', 'student');
+
+  await assertFails(getDoc(doc(pendingStudent, 'courses/course-b/materials/material-b-published')));
+  await assertFails(getDoc(doc(rejectedStudent, 'courses/course-b/materials/material-b-published')));
+});
+
+test('Only an approved admin can create an active enrollment', async () => {
+  const studentDb = authenticatedDb('student-3', 'student');
+  const instructorDb = authenticatedDb('instructor-2', 'instructor');
+  const enrollment = {
+    studentId: 'student-3',
+    courseId: 'course-b',
+    status: 'active',
+    assignedBy: 'admin-1',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+
+  await assertDeniedCleanly(setDoc(doc(studentDb, 'courses/course-b/enrollments/student-3'), enrollment));
+  await assertDeniedCleanly(setDoc(doc(instructorDb, 'courses/course-b/enrollments/student-3'), enrollment));
+  await assertDeniedCleanly(setDoc(doc(unauthenticatedDb(), 'courses/course-b/enrollments/student-3'), enrollment));
+});
+
+test('Admins can assign an approved student and that enrollment grants course and material access', async () => {
+  const adminDb = authenticatedDb('admin-1', 'admin');
+  const studentDb = authenticatedDb('student-2', 'student');
+  const enrollmentRef = doc(adminDb, 'courses/course-b/enrollments/student-2');
+
+  await assertSucceeds(setDoc(enrollmentRef, {
+    studentId: 'student-2',
+    courseId: 'course-b',
+    status: 'active',
+    assignedBy: 'admin-1',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+
+  await assertSucceeds(getDoc(doc(studentDb, 'courses/course-b')));
+  await assertSucceeds(getDoc(doc(studentDb, 'courses/course-b/enrollments/student-2')));
+  await assertSucceeds(getDoc(doc(studentDb, 'courses/course-b/materials/material-b-published')));
+});
+
+test('An active enrollment record cannot be assigned a second time or overwritten by its student', async () => {
+  const adminDb = authenticatedDb('admin-1', 'admin');
+  const studentDb = authenticatedDb('student-2', 'student');
+  const duplicate = {
+    studentId: 'student-2',
+    courseId: 'course-b',
+    status: 'active',
+    assignedBy: 'admin-1',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+
+  await assertDeniedCleanly(setDoc(doc(adminDb, 'courses/course-b/enrollments/student-2'), duplicate));
+  await assertDeniedCleanly(updateDoc(doc(studentDb, 'courses/course-b/enrollments/student-2'), { status: 'dropped' }));
+});
+
+test('Admins cannot assign pending users, instructors, or students to unpublished courses', async () => {
+  const adminDb = authenticatedDb('admin-1', 'admin');
+  const enrollment = (studentId, courseId) => ({
+    studentId,
+    courseId,
+    status: 'active',
+    assignedBy: 'admin-1',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+
+  await assertDeniedCleanly(setDoc(doc(adminDb, 'courses/course-a/enrollments/pending-student'), enrollment('pending-student', 'course-a')));
+  await assertDeniedCleanly(setDoc(doc(adminDb, 'courses/course-a/enrollments/instructor-1'), enrollment('instructor-1', 'course-a')));
+  await assertDeniedCleanly(setDoc(doc(adminDb, 'courses/course-draft/enrollments/student-3'), enrollment('student-3', 'course-draft')));
+});
+
 
 // =============================================
 // 4. COURSE MATERIALS
@@ -824,6 +1218,28 @@ test('Assigned instructors can read draft materials', async () => {
       doc(db, 'courses/course-a/materials/material-draft')
     )
   );
+});
+
+test('Assigned instructors can create and update validated course resource metadata', async () => {
+  const db = authenticatedDb('instructor-1', 'instructor');
+  const ref = doc(db, 'courses/course-a/materials/instructor-material');
+  const material = {
+    materialId: 'instructor-material', courseId: 'course-a', title: 'Lecture slides',
+    description: 'Week one slides', status: 'published', materialType: 'slides',
+    moduleTitle: 'Module 1', resourceUrl: 'https://example.com/slides', attachments: [],
+    createdBy: 'instructor-1', createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  };
+  await assertSucceeds(setDoc(ref, material));
+  await assertSucceeds(updateDoc(ref, {
+    resourceUrl: 'https://example.com/updated-slides', updatedAt: serverTimestamp()
+  }));
+  await assertDeniedCleanly(updateDoc(ref, {
+    resourceUrl: 'javascript:alert(1)', updatedAt: serverTimestamp()
+  }));
+  const otherInstructorDb = authenticatedDb('instructor-2', 'instructor');
+  await assertDeniedCleanly(updateDoc(doc(otherInstructorDb, 'courses/course-a/materials/instructor-material'), {
+    title: 'Unauthorized', updatedAt: serverTimestamp()
+  }));
 });
 
 test('Unassigned instructors cannot read another instructor materials', async () => {
@@ -914,7 +1330,7 @@ test('Students can query published assignments when actively enrolled', async ()
     getDocs(assignmentsQuery)
   );
 
-  assert.equal(result.size, 3);
+  assert.equal(result.size, 4);
 });
 
 test('Unenrolled students cannot query assignments', async () => {
@@ -1454,6 +1870,17 @@ test('Students can create their own submission drafts before the deadline', asyn
   await assertSucceeds(setDoc(doc(db, 'courses/course-a/assignments/student-submission-test/submissions/student-1'), validStudentSubmissionData('student-1')));
 });
 
+test('Students can save only their own submission attachment path metadata', async () => {
+  const db = authenticatedDb('student-1', 'student');
+  const attachment = { fileId: 'upload-a', fileName: 'answer.pdf', storagePath: 'courses/course-a/assignments/student-submission-test/submissions/student-1/upload-a', contentType: 'application/pdf', sizeBytes: 128 };
+  await assertSucceeds(updateDoc(doc(db, 'courses/course-a/assignments/student-submission-test/submissions/student-1'), {
+    attachments: [attachment], updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(db, 'courses/course-a/assignments/student-submission-test/submissions/student-1'), {
+    attachments: [{ ...attachment, storagePath: 'courses/course-a/assignments/student-submission-test/submissions/student-2/upload-a' }], updatedAt: serverTimestamp(),
+  }));
+});
+
 test('Students cannot submit another student assignment or identity', async () => {
   const db = authenticatedDb('student-1', 'student');
   await assertDeniedCleanly(setDoc(doc(db, 'courses/course-a/assignments/student-submission-test/submissions/student-2'), validStudentSubmissionData('student-2')));
@@ -1808,4 +2235,19 @@ test('Students cannot create grade revision documents', async () => {
       }
     )
   );
+});
+
+test('Admins can reactivate an existing non-active enrollment without creating another record', async () => {
+  const adminDb = authenticatedDb('admin-1', 'admin');
+  const studentDb = authenticatedDb('student-2', 'student');
+
+  await assertSucceeds(setDoc(doc(adminDb, 'courses/course-a/enrollments/student-2'), {
+    studentId: 'student-2',
+    courseId: 'course-a',
+    status: 'active',
+    assignedBy: 'admin-1',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(getDoc(doc(studentDb, 'courses/course-a/materials/material-published')));
 });

@@ -4,6 +4,7 @@ import { initializeApp, provideFirebaseApp } from '@angular/fire/app';
 import { connectAuthEmulator, getAuth, provideAuth } from '@angular/fire/auth';
 import { connectFirestoreEmulator, getFirestore, provideFirestore } from '@angular/fire/firestore';
 import { connectFunctionsEmulator, getFunctions, provideFunctions } from '@angular/fire/functions';
+import { connectStorageEmulator, getStorage, provideStorage } from '@angular/fire/storage';
 
 import { routes } from './app.routes';
 import { environment } from '../environments/environment';
@@ -11,6 +12,7 @@ import { environment } from '../environments/environment';
 let authEmulatorConnected = false;
 let firestoreEmulatorConnected = false;
 let functionsEmulatorConnected = false;
+let storageEmulatorConnected = false;
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -40,6 +42,14 @@ export const appConfig: ApplicationConfig = {
         functionsEmulatorConnected = true;
       }
       return functions;
+    }),
+    provideStorage(() => {
+      const storage = getStorage();
+      if (environment.useEmulators && typeof window !== 'undefined' && !storageEmulatorConnected) {
+        connectStorageEmulator(storage, '127.0.0.1', 9199);
+        storageEmulatorConnected = true;
+      }
+      return storage;
     }),
   ],
 };

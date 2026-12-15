@@ -1,0 +1,562 @@
+<section class="instructor-page">
+  @if (error(); as err) {
+    <div class="alert alert-error" role="alert">{{ err }}</div>
+  }
+  @if (notice(); as msg) {
+    <div class="alert alert-success" role="status">{{ msg }}</div>
+  }
+
+  @if (selectedCourse(); as course) {
+    <div class="inst-actions" style="margin-bottom: 12px;">
+      <a routerLink="/instructor/courses" class="btn btn-secondary btn-sm">← Back to My Courses</a>
+    </div>
+
+    <div class="inst-banner-hero">
+      <img [src]="course.imageUrl" [alt]="course.title" />
+      <div>
+        <div class="inst-header" style="margin-bottom: 10px;">
+          <div>
+            <p class="inst-eyebrow">{{ course.code }} · {{ course.term }} · {{ course.department }}</p>
+            <h1>{{ course.title }}</h1>
+            <p class="inst-subtitle">
+              {{ course.credits }} Credits · {{ course.schedule || 'Schedule TBD' }} · {{ course.location || 'Location TBD' }}
+            </p>
+          </div>
+          <div class="inst-actions">
+            <span class="inst-badge" [class]="'inst-badge--' + course.status">{{ course.status }}</span>
+            @if (course.status !== 'archived') { <button type="button" class="btn btn-secondary btn-sm" (click)="openEditModal(course)">Edit Course</button> }
+            @if (course.status === 'draft') {
+              <button type="button" class="btn btn-primary btn-sm" (click)="setCourseStatus(course, 'published')">
+                Publish Course
+              </button>
+            } @else if (course.status === 'published') {
+              <button type="button" class="btn btn-secondary btn-sm" (click)="setCourseStatus(course, 'draft')">
+                Return to Draft
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="inst-kpi-grid">
+      <article class="inst-kpi-card">
+        <span>Enrolled Students</span>
+        <strong>{{ progressReport()?.enrolledCount ?? 0 }} / {{ course.capacity }}</strong>
+        <small>Active student roster</small>
+      </article>
+      <article class="inst-kpi-card">
+        <span>Learning Materials</span>
+        <strong>{{ materials().length }}</strong>
+        <small>Lectures, slides &amp; readings</small>
+      </article>
+      <article class="inst-kpi-card">
+        <span>Tasks &amp; Assessments</span>
+        <strong>{{ assignments().length + assessments().length }}</strong>
+        <small>{{ assignments().length }} assignments · {{ assessments().length }} quizzes/exams</small>
+      </article>
+      <article class="inst-kpi-card">
+        <span>Cohort Average</span>
+        <strong>{{ progressReport()?.averageGradePercent ?? '—' }}@if (progressReport()?.averageGradePercent !== null) {%}</strong>
+        <small>{{ progressReport()?.atRiskCount ?? 0 }} student(s) at risk</small>
+      </article>
+    </div>
+
+    <div class="inst-toolbar">
+      <div class="inst-tabs" role="tablist">
+        <button type="button" class="inst-tab" [class.active]="activeTab() === 'overview'" (click)="activeTab.set('overview')">
+          Overview &amp; Syllabus
+        </button>
+        <button type="button" class="inst-tab" [class.active]="activeTab() === 'materials'" (click)="activeTab.set('materials')">
+          Course Materials ({{ materials().length }})
+        </button>
+        <button type="button" class="inst-tab" [class.active]="activeTab() === 'assignments'" (click)="activeTab.set('assignments')">
+          Assignments &amp; Assessments ({{ assignments().length + assessments().length }})
+        </button>
+        <button type="button" class="inst-tab" [class.active]="activeTab() === 'students'" (click)="activeTab.set('students')">
+          Students ({{ progressReport()?.enrolledCount ?? 0 }})
+        </button>
+        <button type="button" class="inst-tab" [class.active]="activeTab() === 'announcements'" (click)="activeTab.set('announcements')">
+          Announcements ({{ announcements().length }})
+        </button>
+      </div>
+    </div>
+
+    @switch (activeTab()) {
+      @case ('overview') {
+        <div class="inst-split">
+          <div class="inst-list">
+            <div class="inst-card">
+              <div class="inst-card__head">
+                <h2>About this Course</h2>
+                <button type="button" class="btn btn-secondary btn-sm" (click)="openEditModal(course)">Edit Syllabus</button>
+              </div>
+              <p>{{ course.description || 'Add a course description and syllabus overview.' }}</p>
+              @if (course.learningObjectives.length > 0) {
+                <h3>Learning Objectives</h3>
+                <ul>
+                  @for (obj of course.learningObjectives; track $index) {
+                    <li>{{ obj }}</li>
+                  }
+                </ul>
+              }
+            </div>
+
+            <div class="inst-card">
+              <div class="inst-card__head">
+                <h2>Teaching Units &amp; Modules</h2>
+              </div>
+              @if (course.modules.length === 0) {
+                <p class="inst-subtitle">No syllabus modules added yet.</p>
+              } @else {
+                <div class="inst-list" style="margin-bottom: 14px;">
+                  @for (mod of course.modules; track mod.id) {
+                    <div class="inst-list-item">
+                      <div>
+                        <h4>{{ mod.title }}</h4>
+                        <p>{{ mod.weeks }} · {{ mod.summary || 'Module unit' }}</p>
+                      </div>
+                      <span class="inst-badge" [class]="'inst-badge--' + mod.status">{{ mod.status }}</span>
+                    </div>
+                  }
+                </div>
+              }
+              <div class="inst-form-grid">
+                <input
+                  type="text"
+                  class="form-input"
+                  placeholder="New module title..."
+                  [ngModel]="newModuleTitle()"
+                  (ngModelChange)="newModuleTitle.set($event)"
+                />
+                <input
+                  type="text"
+                  class="form-input"
+                  placeholder="Weeks (e.g. Weeks 4–6)"
+                  [ngModel]="newModuleWeeks()"
+                  (ngModelChange)="newModuleWeeks.set($event)"
+                />
+                <input
+                  type="text"
+                  class="form-input inst-form-full"
+                  placeholder="Module summary..."
+                  [ngModel]="newModuleSummary()"
+                  (ngModelChange)="newModuleSummary.set($event)"
+                />
+              </div>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                style="margin-top: 10px;"
+                (click)="addQuickModule()"
+                [disabled]="!newModuleTitle().trim()"
+              >
+                + Add Module
+              </button>
+            </div>
+          </div>
+
+          <div class="inst-card">
+            <div class="inst-card__head">
+              <h2>Course Quick Actions</h2>
+            </div>
+            <div class="action-stack">
+              <a routerLink="/instructor/materials" [queryParams]="{ courseId: course.id, create: '1' }" class="btn btn-primary btn-full">
+                Add Learning Material
+              </a>
+              <a routerLink="/instructor/assignments" [queryParams]="{ courseId: course.id, create: '1' }" class="btn btn-secondary btn-full">
+                Create Assignment or Quiz
+              </a>
+              <a routerLink="/instructor/grading" [queryParams]="{ courseId: course.id }" class="btn btn-secondary btn-full">
+                Open Grading Queue
+              </a>
+              <button type="button" (click)="activeTab.set('students')" class="btn btn-secondary btn-full">
+                View Cohort Progress Report
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      @case ('materials') {
+        <div class="inst-card">
+          <div class="inst-card__head">
+            <h2>Course Materials</h2>
+            <a routerLink="/instructor/materials" [queryParams]="{ courseId: course.id, create: '1' }" class="btn btn-primary btn-sm">
+              + Add Material
+            </a>
+          </div>
+          @if (materials().length === 0) {
+            <div class="inst-empty">
+              <h3>No materials added yet</h3>
+              <p>Add material details and secure HTTPS links for lectures, readings, slides, or multimedia resources. Binary uploads require Firebase Storage configuration.</p>
+            </div>
+          } @else {
+            <div class="inst-list">
+              @for (mat of materials(); track mat.id) {
+                <div class="inst-list-item">
+                  <div>
+                    <h4>{{ mat.title }}</h4>
+                    <p>{{ mat.materialType }} · {{ mat.moduleTitle || 'General' }} · {{ mat.description }}</p>
+                  </div>
+                  <span class="inst-badge" [class]="'inst-badge--' + mat.status">{{ mat.status }}</span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      @case ('assignments') {
+        <div class="inst-card">
+          <div class="inst-card__head">
+            <h2>Assignments &amp; Assessments</h2>
+            <a routerLink="/instructor/assignments" [queryParams]="{ courseId: course.id, create: '1' }" class="btn btn-primary btn-sm">
+              + Add Assignment / Quiz
+            </a>
+          </div>
+          @if (assignments().length === 0 && assessments().length === 0) {
+            <div class="inst-empty">
+              <h3>No assignments or assessments yet</h3>
+              <p>Create assignments, quizzes, or exams to evaluate student progress.</p>
+            </div>
+          } @else {
+            <div class="inst-list">
+              @for (a of assignments(); track a.id) {
+                <div class="inst-list-item">
+                  <div>
+                    <h4>{{ a.title }}</h4>
+                    <p>Assignment · {{ a.maxPoints }} pts · Due {{ a.dueAt?.toDate() | date: 'medium' }}</p>
+                  </div>
+                  <div class="inst-actions">
+                    <span class="inst-badge" [class]="'inst-badge--' + a.status">{{ a.status }}</span>
+                    <a
+                      routerLink="/instructor/grading"
+                      [queryParams]="{ courseId: course.id, assignmentId: a.id }"
+                      class="btn btn-secondary btn-sm"
+                    >
+                      Grade
+                    </a>
+                  </div>
+                </div>
+              }
+              @for (q of assessments(); track q.id) {
+                <div class="inst-list-item">
+                  <div>
+                    <h4>{{ q.title }}</h4>
+                    <p>{{ q.assessmentType }} · {{ q.durationMinutes }} min · {{ q.questions.length }} questions · {{ q.maxPoints }} pts</p>
+                  </div>
+                  <span class="inst-badge" [class]="'inst-badge--' + q.status">{{ q.status }}</span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      @case ('students') {
+        <div class="inst-card">
+          <div class="inst-card__head">
+            <h2>Enrolled Student Roster</h2>
+            <button type="button" (click)="activeTab.set('students')" class="btn btn-secondary btn-sm">
+              Full Progress Analytics
+            </button>
+          </div>
+          @if ((progressReport()?.students?.length ?? 0) === 0) {
+            <p class="inst-subtitle">No active students enrolled in this course yet.</p>
+          } @else {
+            <div class="inst-table-wrap">
+              <table class="inst-table">
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th>Student #</th>
+                    <th>Average</th>
+                    <th>Completion</th>
+                    <th>Standing</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of progressReport()!.students; track row.student.studentId) {
+                    <tr>
+                      <td>
+                        <strong>{{ row.student.displayName }}</strong><br />
+                        <small>{{ row.student.email }}</small>
+                      </td>
+                      <td>{{ row.student.studentNumber || '—' }}</td>
+                      <td>{{ row.averagePercent !== null ? row.averagePercent + '%' : '—' }}</td>
+                      <td>{{ row.completionPercent }}% ({{ row.submittedCount }}/{{ row.totalAssignments }})</td>
+                      <td><span class="inst-badge">{{ row.performanceStatus }}</span></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      }
+
+      @case ('announcements') {
+        <div class="inst-split">
+          <div class="inst-card">
+            <div class="inst-card__head">
+              <h2>Course Announcements</h2>
+            </div>
+            @if (announcements().length === 0) {
+              <p class="inst-subtitle">No announcements posted for this course yet.</p>
+            } @else {
+              <div class="inst-list">
+                @for (ann of announcements(); track ann.id) {
+                  <div class="inst-list-item">
+                    <div>
+                      <h4>{{ ann.title }}</h4>
+                      <p>{{ ann.body }}</p>
+                      <small>{{ ann.authorName }} · {{ ann.createdAt?.toDate() | date: 'medium' }}</small>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="inst-card">
+            <div class="inst-card__head">
+              <h2>Post Announcement</h2>
+            </div>
+            <div class="auth-form">
+              <div class="form-field">
+                <label class="form-label" for="ann-title">Title</label>
+                <input
+                  id="ann-title"
+                  type="text"
+                  class="form-input"
+                  placeholder="e.g. Midterm Review Session"
+                  [ngModel]="announcementTitle()"
+                  (ngModelChange)="announcementTitle.set($event)"
+                />
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="ann-body">Message</label>
+                <textarea
+                  id="ann-body"
+                  rows="4"
+                  class="form-input"
+                  placeholder="Share updates, schedule reminders, or lecture notes..."
+                  [ngModel]="announcementBody()"
+                  (ngModelChange)="announcementBody.set($event)"
+                ></textarea>
+              </div>
+              <button
+                type="button"
+                class="btn btn-primary"
+                (click)="postAnnouncement()"
+                [disabled]="postingAnnouncement() || !announcementTitle().trim() || !announcementBody().trim()"
+              >
+                {{ postingAnnouncement() ? 'Posting...' : 'Publish Announcement' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+    }
+  } @else {
+    <header class="inst-header">
+      <div>
+        <p class="inst-eyebrow">Instructor Workspace</p>
+        <h1>My Courses</h1>
+        <p class="inst-subtitle">Create new courses, organize syllabi and modules, and manage publication status.</p>
+      </div>
+      <div class="inst-actions">
+        <button type="button" class="btn btn-primary btn-sm" (click)="openCreateModal()">
+          + Create Course
+        </button>
+      </div>
+    </header>
+
+    <div class="inst-kpi-grid">
+      <article class="inst-kpi-card">
+        <span>Total Courses</span>
+        <strong>{{ courses().length }}</strong>
+        <small>Assigned to your account</small>
+      </article>
+      <article class="inst-kpi-card">
+        <span>Published</span>
+        <strong>{{ publishedCount() }}</strong>
+        <small>Visible in Student Catalog</small>
+      </article>
+      <article class="inst-kpi-card">
+        <span>Drafts</span>
+        <strong>{{ draftCount() }}</strong>
+        <small>In syllabus preparation</small>
+      </article>
+      <article class="inst-kpi-card">
+        <span>Archived</span>
+        <strong>{{ archivedCount() }}</strong>
+        <small>Past academic terms</small>
+      </article>
+    </div>
+
+    <div class="inst-toolbar">
+      <div class="inst-tabs" role="tablist">
+        @for (tab of ['all', 'published', 'draft', 'archived']; track tab) {
+          <button
+            type="button"
+            class="inst-tab"
+            [class.active]="statusFilter() === tab"
+            (click)="statusFilter.set($any(tab))"
+          >
+            {{ tab === 'all' ? 'All Statuses' : tab }}
+          </button>
+        }
+      </div>
+      <div class="inst-filters">
+        <input
+          type="search"
+          class="form-input"
+          placeholder="Search course code or title..."
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event)"
+        />
+      </div>
+    </div>
+
+    @if (loading()) {
+      <div class="inst-loading" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Loading your courses...</span>
+      </div>
+    } @else if (filteredCourses().length === 0) {
+      <div class="inst-empty">
+        <h3>No matching courses</h3>
+        <p>Create a new course or adjust your search and status filters.</p>
+        <button type="button" class="btn btn-primary btn-sm" (click)="openCreateModal()">
+          + Create Course
+        </button>
+      </div>
+    } @else {
+      <div class="inst-grid-3">
+        @for (course of filteredCourses(); track course.id) {
+          <article class="inst-course-card">
+            <div class="inst-course-card__media">
+              <img [src]="course.imageUrl" [alt]="course.title" />
+            </div>
+            <div class="inst-course-card__body">
+              <div class="inst-course-card__meta">
+                <span>{{ course.code }} · {{ course.credits }} Credits</span>
+                <span class="inst-badge" [class]="'inst-badge--' + course.status">{{ course.status }}</span>
+              </div>
+              <h3>{{ course.title }}</h3>
+              <p class="inst-course-card__desc">{{ course.description || 'No description added.' }}</p>
+              <small style="color: var(--color-text-secondary);">{{ course.term }} · {{ course.modules.length }} module(s) · Cap {{ course.capacity }}</small>
+              <div class="inst-course-card__footer">
+                <a [routerLink]="['/instructor/courses', course.id]" class="btn btn-primary btn-sm">
+                  Manage Course
+                </a>
+                <button type="button" class="btn btn-secondary btn-sm" (click)="openEditModal(course)" [disabled]="course.status === 'archived'">
+                  Edit
+                </button>
+                @if (course.status === 'draft') {
+                  <button type="button" class="btn btn-secondary btn-sm" (click)="setCourseStatus(course, 'published')">
+                    Publish
+                  </button>
+                }
+              </div>
+            </div>
+          </article>
+        }
+      </div>
+    }
+  }
+
+  @if (modalOpen()) {
+    <div class="inst-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="course-modal-title">
+      <div class="inst-modal">
+        <div class="inst-card__head">
+          <h2 id="course-modal-title">{{ editingCourseId() ? 'Edit Course' : 'Create New Course' }}</h2>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="closeModal()">Close</button>
+        </div>
+
+        <div class="inst-form-grid">
+          <div class="form-field inst-form-full">
+            <label class="form-label" for="course-title">Course Title *</label>
+            <input id="course-title" type="text" class="form-input" [ngModel]="formTitle()" (ngModelChange)="formTitle.set($event)" placeholder="e.g. Human Computer Interaction" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="course-code">Course Code *</label>
+            <input id="course-code" type="text" class="form-input" [ngModel]="formCode()" (ngModelChange)="formCode.set($event)" placeholder="e.g. CS-412" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="course-category">Category</label>
+            <select id="course-category" class="form-input" [ngModel]="formCategory()" (ngModelChange)="formCategory.set($event)">
+              <option value="Computer Science">Computer Science</option>
+              <option value="Design & HCI">Design &amp; HCI</option>
+              <option value="Data & Cloud">Data &amp; Cloud</option>
+              <option value="Software Engineering">Software Engineering</option>
+              <option value="Artificial Intelligence">Artificial Intelligence</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="course-credits">Credits</label>
+            <input id="course-credits" type="number" min="0" max="30" class="form-input" [ngModel]="formCredits()" (ngModelChange)="formCredits.set($event)" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="course-capacity">Seat Capacity</label>
+            <input id="course-capacity" type="number" min="1" max="2000" class="form-input" [ngModel]="formCapacity()" (ngModelChange)="formCapacity.set($event)" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="course-term">Academic Term</label>
+            <input id="course-term" type="text" class="form-input" [ngModel]="formTerm()" (ngModelChange)="formTerm.set($event)" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="course-status">Status</label>
+            <select id="course-status" class="form-input" [ngModel]="formStatus()" (ngModelChange)="formStatus.set($event)">
+              <option value="draft">Draft</option>
+              <option value="published">Published</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="course-schedule">Schedule</label>
+            <input id="course-schedule" type="text" class="form-input" [ngModel]="formSchedule()" (ngModelChange)="formSchedule.set($event)" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="course-location">Location / Room</label>
+            <input id="course-location" type="text" class="form-input" [ngModel]="formLocation()" (ngModelChange)="formLocation.set($event)" />
+          </div>
+          <div class="form-field inst-form-full">
+            <label class="form-label" for="course-desc">Description</label>
+            <textarea id="course-desc" rows="3" class="form-input" [ngModel]="formDescription()" (ngModelChange)="formDescription.set($event)"></textarea>
+          </div>
+          <div class="form-field inst-form-full">
+            <label class="form-label" for="course-obj">Learning Objectives (one per line)</label>
+            <textarea id="course-obj" rows="3" class="form-input" [ngModel]="formObjectivesText()" (ngModelChange)="formObjectivesText.set($event)"></textarea>
+          </div>
+        </div>
+
+        <div>
+          <div class="inst-card__head">
+            <h3>Syllabus Modules</h3>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="addModalModule()">+ Add Module</button>
+          </div>
+          <div class="inst-list">
+            @for (mod of formModules(); track mod.id; let i = $index) {
+              <div class="inst-list-item">
+                <div class="inst-form-grid" style="flex: 1;">
+                  <input type="text" class="form-input" [(ngModel)]="mod.title" placeholder="Module title" />
+                  <input type="text" class="form-input" [(ngModel)]="mod.weeks" placeholder="Weeks" />
+                </div>
+                <button type="button" class="btn btn-danger-outline btn-sm" (click)="removeModalModule(i)">Remove</button>
+              </div>
+            }
+          </div>
+        </div>
+
+        <div class="inst-actions" style="justify-content: flex-end;">
+          <button type="button" class="btn btn-secondary btn-sm" (click)="closeModal()" [disabled]="saving()">Cancel</button>
+          <button type="button" class="btn btn-primary btn-sm" (click)="saveCourseForm()" [disabled]="saving()">
+            {{ saving() ? 'Saving...' : (editingCourseId() ? 'Save Changes' : 'Create Course') }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</section>

@@ -9,6 +9,7 @@ const firestoreMocks = vi.hoisted(() => ({
   updateDoc: vi.fn().mockResolvedValue(undefined),
   runTransaction: vi.fn(),
   transactionUpdate: vi.fn(),
+  transactionSet: vi.fn(),
 }));
 vi.mock('@angular/fire/firestore', () => {
   class TestTimestamp {
@@ -129,6 +130,94 @@ describe('AdminUsersService', () => {
       targetUid: 'student-1',
       reason: 'TA assignment',
     });
+  });
+
+  it('assigns an approved student through the stable course/student enrollment path', async () => {
+    const transactionSet = vi.fn();
+    firestoreMocks.runTransaction.mockImplementationOnce(async (_db: unknown, callback: (tx: any) => unknown) => callback({
+      get: vi.fn(async (ref: { path: string }) => {
+        if (ref.path === 'users/student-1') {
+          return { exists: () => true, data: () => ({ uid: 'student-1', displayName: 'Jane Student', role: 'student', status: 'approved' }) };
+        }
+        if (ref.path === 'courses/course-1') {
+          return { exists: () => true, data: () => ({ status: 'published' }) };
+        }
+        return { exists: () => false, data: () => ({}) };
+      }),
+      set: transactionSet,
+      update: vi.fn(),
+    }));
+
+    await service.assignStudentToCourse('student-1', 'course-1');
+
+    expect(transactionSet).toHaveBeenCalledWith(
+      { path: 'courses/course-1/enrollments/student-1' },
+      expect.objectContaining({
+        studentId: 'student-1',
+        courseId: 'course-1',
+        status: 'active',
+        assignedBy: 'admin-1',
+        studentName: 'Jane Student',
+        studentNumber: '',
+        createdAt: 'server-time',
+        updatedAt: 'server-time',
+      }),
+    );
+  });
+
+  it('prevents assigning a student who already has an active enrollment', async () => {
+    const transactionSet = vi.fn();
+    firestoreMocks.runTransaction.mockImplementationOnce(async (_db: unknown, callback: (tx: any) => unknown) => callback({
+      get: vi.fn(async (ref: { path: string }) => {
+        if (ref.path === 'users/student-1') {
+          return { exists: () => true, data: () => ({ uid: 'student-1', role: 'student', status: 'approved' }) };
+        }
+        if (ref.path === 'courses/course-1') {
+          return { exists: () => true, data: () => ({ status: 'published' }) };
+        }
+        return { exists: () => true, data: () => ({ status: 'active' }) };
+      }),
+      set: transactionSet,
+      update: vi.fn(),
+    }));
+
+    await expect(service.assignStudentToCourse('student-1', 'course-1'))
+      .rejects.toThrow('already assigned');
+    expect(transactionSet).not.toHaveBeenCalled();
+  });
+
+  it('reactivates an existing inactive enrollment in place', async () => {
+    const transactionUpdate = vi.fn();
+    const createdAt = new Timestamp(1, 0);
+    firestoreMocks.runTransaction.mockImplementationOnce(async (_db: unknown, callback: (tx: any) => unknown) => callback({
+      get: vi.fn(async (ref: { path: string }) => {
+        if (ref.path === 'users/student-1') {
+          return { exists: () => true, data: () => ({ uid: 'student-1', role: 'student', status: 'approved' }) };
+        }
+        if (ref.path === 'courses/course-1') {
+          return { exists: () => true, data: () => ({ status: 'published' }) };
+        }
+        return { exists: () => true, data: () => ({ status: 'dropped', createdAt }) };
+      }),
+      set: vi.fn(),
+      update: transactionUpdate,
+    }));
+
+    await service.assignStudentToCourse('student-1', 'course-1');
+
+    expect(transactionUpdate).toHaveBeenCalledWith(
+      { path: 'courses/course-1/enrollments/student-1' },
+      expect.objectContaining({ status: 'active', assignedBy: 'admin-1', updatedAt: 'server-time' }),
+    );
+    expect(transactionUpdate.mock.calls[0][1]).not.toHaveProperty('createdAt');
+  });
+
+  it('rejects malformed student or course document IDs before starting a transaction', async () => {
+    await expect(service.assignStudentToCourse('student/other', 'course-1'))
+      .rejects.toThrow('Student ID is invalid');
+    await expect(service.assignStudentToCourse('student-1', 'course/other'))
+      .rejects.toThrow('Course ID is invalid');
+    expect(firestoreMocks.runTransaction).not.toHaveBeenCalled();
   });
 
   it('maps callable error codes to friendly messages', () => {

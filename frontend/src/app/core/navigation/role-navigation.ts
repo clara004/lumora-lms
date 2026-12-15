@@ -48,6 +48,11 @@ const ROLE_NAVIGATION_MAP: Record<UserRole, readonly NavItem[]> = {
       icon: 'courses',
     },
     {
+      label: 'Course Materials',
+      route: '/instructor/materials',
+      icon: 'courses',
+    },
+    {
       label: 'Assignments',
       route: '/instructor/assignments',
       icon: 'assignments',

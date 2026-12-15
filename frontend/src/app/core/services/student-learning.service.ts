@@ -15,8 +15,21 @@ export interface StudentAssignment {
   id: string; courseId: string; courseTitle: string; title: string; description: string;
   dueAt: Timestamp | null; maxPoints: number; status: string;
   submission: Record<string, unknown> | null; grade: Record<string, unknown> | null;
+  isAssessment?: boolean;
+  assessmentType?: 'quiz' | 'midterm' | 'final';
+  durationMinutes?: number;
+  questions?: Array<{ id: string; prompt: string; questionType: 'mcq' | 'short_answer'; options: string[]; points: number }>;
 }
-export interface StudentMaterial { id: string; courseId: string; title: string; description: string; attachments: unknown[]; createdAt: Timestamp | null; }
+export interface StudentCourseProgress {
+  courseId: string;
+  courseTitle: string;
+  submittedActivities: number;
+  totalActivities: number;
+  completionPercent: number;
+  completionStatus: 'No Activities' | 'In Progress' | 'Completed';
+  averageGradePercent: number | null;
+}
+export interface StudentMaterial { id: string; courseId: string; title: string; description: string; resourceUrl: string; attachments: unknown[]; createdAt: Timestamp | null; }
 export interface StudentPreferences {
   courseAnnouncements: boolean; newMaterials: boolean; assignmentDeadlines: boolean;
   gradePublication: boolean; platformUpdates: boolean;
@@ -68,7 +81,7 @@ export class StudentLearningService {
     const snapshot = await getDocs(query(collection(this.firestore, 'courses', courseId, 'materials'), where('status', '==', 'published'), orderBy('createdAt', 'desc')));
     return snapshot.docs.map((item) => {
       const data = item.data();
-      return { id: item.id, courseId, title: this.str(data['title']), description: this.str(data['description']), attachments: Array.isArray(data['attachments']) ? data['attachments'] : [], createdAt: data['createdAt'] instanceof Timestamp ? data['createdAt'] : null };
+      return { id: item.id, courseId, title: this.str(data['title']), description: this.str(data['description']), resourceUrl: this.str(data['resourceUrl']), attachments: Array.isArray(data['attachments']) ? data['attachments'] : [], createdAt: data['createdAt'] instanceof Timestamp ? data['createdAt'] : null };
     });
   }
 
@@ -80,12 +93,79 @@ export class StudentLearningService {
         const data = item.data();
         const [submission, grade] = await Promise.all([
           getDoc(doc(this.firestore, 'courses', course.id, 'assignments', item.id, 'submissions', uid)),
-          getDoc(doc(this.firestore, 'courses', course.id, 'assignments', item.id, 'grades', uid)),
+          this.getPublishedGrade(course.id, 'assignments', item.id, uid),
         ]);
-        return { id: item.id, courseId: course.id, courseTitle: course.title, title: this.str(data['title']), description: this.str(data['description']), dueAt: data['dueAt'] instanceof Timestamp ? data['dueAt'] : null, maxPoints: typeof data['maxPoints'] === 'number' ? data['maxPoints'] : 0, status: this.str(data['status']), submission: submission.exists() ? submission.data() : null, grade: grade.exists() ? grade.data() : null };
+        return { id: item.id, courseId: course.id, courseTitle: course.title, title: this.str(data['title']), description: this.str(data['description']), dueAt: data['dueAt'] instanceof Timestamp ? data['dueAt'] : null, maxPoints: typeof data['maxPoints'] === 'number' ? data['maxPoints'] : 0, status: this.str(data['status']), submission: submission.exists() ? submission.data() : null, grade };
       }));
     }));
     return results.flat();
+  }
+
+  async listAssessments(uid: string, courses?: StudentCourse[]): Promise<StudentAssignment[]> {
+    const enrolled = courses ?? await this.listMyCourses(uid);
+    const results = await Promise.all(enrolled.map(async (course) => {
+      const snaps = await getDocs(query(
+        collection(this.firestore, 'courses', course.id, 'assessments'),
+        where('status', 'in', ['published', 'closed']), orderBy('dueAt', 'asc'),
+      ));
+      return Promise.all(snaps.docs.map(async (item) => {
+        const data = item.data();
+        const [submission, grade] = await Promise.all([
+          getDoc(doc(this.firestore, 'courses', course.id, 'assessments', item.id, 'submissions', uid)),
+          this.getPublishedGrade(course.id, 'assessments', item.id, uid),
+        ]);
+        const questions = Array.isArray(data['questions']) ? data['questions'] as StudentAssignment['questions'] : [];
+        return {
+          id: item.id, courseId: course.id, courseTitle: course.title,
+          title: this.str(data['title']), description: this.str(data['description']),
+          dueAt: data['dueAt'] instanceof Timestamp ? data['dueAt'] : null,
+          maxPoints: typeof data['maxPoints'] === 'number' ? data['maxPoints'] : 0,
+          status: this.str(data['status']), submission: submission.exists() ? submission.data() : null,
+          grade, isAssessment: true,
+          assessmentType: data['assessmentType'] as 'quiz' | 'midterm' | 'final',
+          durationMinutes: typeof data['durationMinutes'] === 'number' ? data['durationMinutes'] : 0,
+          questions,
+        } satisfies StudentAssignment;
+      }));
+    }));
+    return results.flat();
+  }
+
+  async getStudentProgress(uid: string, courses?: StudentCourse[]): Promise<StudentCourseProgress[]> {
+    const enrolled = courses ?? await this.listMyCourses(uid);
+    return Promise.all(enrolled.map(async (course) => {
+      const [assignments, assessments] = await Promise.all([
+        this.listAssignments(uid, [course]), this.listAssessments(uid, [course]),
+      ]);
+      const activities = [...assignments, ...assessments];
+      const submittedActivities = activities.filter((activity) =>
+        activity.submission?.['status'] === 'submitted'
+        || activity.submission?.['status'] === 'graded'
+        || activity.grade !== null
+      ).length;
+      const grades = activities.map((activity) => activity.grade).filter(
+        (grade): grade is Record<string, unknown> => !!grade
+          && typeof grade['score'] === 'number'
+          && typeof grade['maxPoints'] === 'number'
+          && Number(grade['maxPoints']) > 0,
+      );
+      const averageGradePercent = grades.length
+        ? Math.round(grades.reduce((sum, grade) => sum + Number(grade['score']) / Number(grade['maxPoints']) * 100, 0) / grades.length)
+        : null;
+      const completionPercent = activities.length
+        ? Math.round(submittedActivities / activities.length * 100)
+        : 0;
+      return {
+        courseId: course.id,
+        courseTitle: course.title,
+        submittedActivities,
+        totalActivities: activities.length,
+        completionPercent,
+        completionStatus: activities.length === 0 ? 'No Activities'
+          : completionPercent === 100 ? 'Completed' : 'In Progress',
+        averageGradePercent,
+      };
+    }));
   }
 
   async saveSubmission(uid: string, assignment: StudentAssignment, notes: string, submit: boolean, attachment?: { fileId: string; fileName: string; storagePath: string; contentType: string; sizeBytes: number }): Promise<void> {
@@ -105,10 +185,28 @@ export class StudentLearningService {
     }, { merge: true });
   }
 
+  async saveAssessmentSubmission(uid: string, assessment: StudentAssignment, answers: Record<string, string>, submit: boolean): Promise<void> {
+    const deadline = assessment.dueAt?.toDate().getTime() ?? 0;
+    if (deadline && deadline <= Date.now()) throw new Error('The assessment deadline has passed.');
+    const ref = doc(this.firestore, 'courses', assessment.courseId, 'assessments', assessment.id, 'submissions', uid);
+    const old = assessment.submission;
+    const now = serverTimestamp();
+    await setDoc(ref, {
+      submissionId: uid, studentId: uid, courseId: assessment.courseId,
+      assessmentId: assessment.id, status: submit ? 'submitted' : 'draft',
+      answers, submittedAt: submit ? now : old?.['submittedAt'] ?? null,
+      createdAt: old?.['createdAt'] ?? now, updatedAt: now,
+    }, { merge: true });
+  }
+
   async listPublishedGrades(uid: string): Promise<Record<string, unknown>[]> {
     const courses = await this.listMyCourses(uid);
-    const assignments = await this.listAssignments(uid, courses);
-    return assignments.flatMap((assignment) => assignment.grade ? [{ id: assignment.id, assignmentTitle: assignment.title, ...assignment.grade }] : []);
+    const [assignments, assessments] = await Promise.all([
+      this.listAssignments(uid, courses), this.listAssessments(uid, courses),
+    ]);
+    return [...assignments, ...assessments].flatMap((activity) => activity.grade
+      ? [{ id: activity.id, courseId: activity.courseId, assignmentTitle: activity.title, ...activity.grade }]
+      : []);
   }
 
   async getPreferences(uid: string): Promise<StudentPreferences> {
@@ -118,6 +216,20 @@ export class StudentLearningService {
 
   async savePreferences(uid: string, preferences: StudentPreferences): Promise<void> {
     await setDoc(doc(this.firestore, 'studentPreferences', uid), { ...preferences, updatedAt: serverTimestamp() });
+  }
+
+  private async getPublishedGrade(
+    courseId: string, activityCollection: 'assignments' | 'assessments', activityId: string, uid: string,
+  ): Promise<Record<string, unknown> | null> {
+    try {
+      const grade = await getDoc(doc(this.firestore, 'courses', courseId, activityCollection, activityId, 'grades', uid));
+      return grade.exists() && grade.data()['status'] === 'published' ? grade.data() : null;
+    } catch (error) {
+      // Draft grades are intentionally unreadable to students under Firestore rules.
+      if (typeof error === 'object' && error !== null && 'code' in error
+        && (error as { code?: unknown }).code === 'permission-denied') return null;
+      throw error;
+    }
   }
 
   private async courseFromDoc(id: string, data: Record<string, unknown>, uid: string): Promise<StudentCourse> {

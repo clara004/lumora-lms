@@ -27,12 +27,14 @@ describe('role-navigation', () => {
     expect(items.map((item) => item.label)).toEqual([
       'Overview',
       'My Courses',
+      'Course Materials',
       'Assignments',
       'Grading',
     ]);
     expect(items.map((item) => item.route)).toEqual([
       '/instructor',
       '/instructor/courses',
+      '/instructor/materials',
       '/instructor/assignments',
       '/instructor/grading',
     ]);

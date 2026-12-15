@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, UpperCasePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../../core/services/auth.service';
-import { StudentAssignment, StudentCourse, StudentLearningService } from '../../../../core/services/student-learning.service';
+import { StudentAssignment, StudentCourse, StudentCourseProgress, StudentLearningService } from '../../../../core/services/student-learning.service';
 
 @Component({
   selector: 'app-student-dashboard', standalone: true,
@@ -15,8 +15,13 @@ export class StudentDashboardComponent implements OnInit {
   readonly courses = signal<StudentCourse[]>([]);
   readonly assignments = signal<StudentAssignment[]>([]);
   readonly grades = signal<Record<string, unknown>[]>([]);
+  readonly courseProgress = signal<StudentCourseProgress[]>([]);
   readonly today = new Date();
-  readonly completedCredits = computed(() => this.courses().reduce((sum, course) => sum + Math.round(course.credits * (course.progress ?? 0) / 100), 0));
+  readonly completedCredits = computed(() => this.courses().reduce((sum, course) =>
+    sum + (this.progressFor(course.id)?.completionStatus === 'Completed' ? course.credits : 0), 0));
+  progressFor(courseId: string): StudentCourseProgress | null {
+    return this.courseProgress().find((progress) => progress.courseId === courseId) ?? null;
+  }
   courseImage(course: StudentCourse): string {
     if (course.imageUrl) return course.imageUrl;
     if (course.code === 'CS-412') return '/assets/student/dashboard-hci.png';
@@ -39,8 +44,12 @@ export class StudentDashboardComponent implements OnInit {
     if (!uid) { this.error.set('Your session has expired. Please sign in again.'); this.loading.set(false); return; }
     try {
       const courses = await this.learning.listMyCourses(uid);
-      const [assignments, grades] = await Promise.all([this.learning.listAssignments(uid, courses), this.learning.listPublishedGrades(uid)]);
-      this.courses.set(courses); this.assignments.set(assignments); this.grades.set(grades);
+      const [assignments, assessments, grades, progress] = await Promise.all([
+        this.learning.listAssignments(uid, courses), this.learning.listAssessments(uid, courses),
+        this.learning.listPublishedGrades(uid), this.learning.getStudentProgress(uid, courses),
+      ]);
+      this.courses.set(courses); this.assignments.set([...assignments, ...assessments]);
+      this.grades.set(grades); this.courseProgress.set(progress);
     } catch { this.error.set('Your dashboard could not be loaded. Check your connection and try again.'); }
     finally { this.loading.set(false); }
   }
