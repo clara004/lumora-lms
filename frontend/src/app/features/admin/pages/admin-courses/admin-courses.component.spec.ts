@@ -48,6 +48,9 @@ describe('AdminCoursesComponent', () => {
     const component = fixture.componentInstance;
     component.openCreate();
     expect(component.form.invalid).toBe(true);
+    await component.saveCourse();
+    expect(service.createCourse).not.toHaveBeenCalled();
+    expect(component.error()).toContain('required fields');
     component.form.patchValue({ title: 'New course', code: 'new-101', description: 'Course description.' });
     await component.saveCourse();
     expect(service.createCourse).toHaveBeenCalledWith('admin-1', expect.objectContaining({ code: 'new-101' }));

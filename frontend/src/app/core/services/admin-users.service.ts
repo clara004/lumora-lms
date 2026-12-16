@@ -439,6 +439,7 @@ export class AdminUsersService {
       updatedAt: serverTimestamp(),
       ...(trimmedReason ? { promotionReason: trimmedReason.slice(0, 500) } : {}),
     });
+    await this.cleanupStudentCourseRecords(targetUid, adminUid, 'Account promoted to Instructor.');
     return {
       ok: true,
       uid: targetUid,
@@ -447,6 +448,22 @@ export class AdminUsersService {
       studentNumber: typeof snap.data()['studentNumber'] === 'string' ? snap.data()['studentNumber'] : null,
       auditLogId: '',
     };
+  }
+
+  async removeStudentFromCourse(courseId: string, studentId: string): Promise<void> {
+    const adminUid = this.auth.currentUser?.uid;
+    if (!adminUid) throw new Error('Your session has expired. Please sign in again.');
+    this.validateDocumentId(courseId, 'Course');
+    this.validateDocumentId(studentId, 'Student');
+    const enrollmentRef = doc(this.firestore, 'courses', courseId, 'enrollments', studentId);
+    const snap = await getDoc(enrollmentRef);
+    if (!snap.exists() || snap.data()['status'] !== 'active') {
+      throw new Error('Only active enrollments can be removed.');
+    }
+    await updateDoc(enrollmentRef, {
+      status: 'inactive',
+      updatedAt: serverTimestamp(),
+    });
   }
 
   async deleteUser(targetUid: string): Promise<void> {
@@ -460,7 +477,41 @@ export class AdminUsersService {
     if (snap.data()['role'] === 'admin') {
       throw new Error('Administrator accounts cannot be deleted here.');
     }
+    await this.cleanupStudentCourseRecords(targetUid, adminUid, 'User profile deleted.');
     await deleteDoc(userRef);
+  }
+
+  private async cleanupStudentCourseRecords(
+    targetUid: string,
+    adminUid: string,
+    requestRejectionReason: string
+  ): Promise<void> {
+    const coursesSnap = await getDocs(collection(this.firestore, 'courses'));
+    const courses = coursesSnap?.docs ?? [];
+    await Promise.all(
+      courses.map(async (courseDoc) => {
+        const enrollmentRef = doc(this.firestore, 'courses', courseDoc.id, 'enrollments', targetUid);
+        const enrollmentSnap = await getDoc(enrollmentRef);
+        if (enrollmentSnap?.exists() && enrollmentSnap.data()['status'] === 'active') {
+          await updateDoc(enrollmentRef, {
+            status: 'inactive',
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        const requestRef = doc(this.firestore, 'courses', courseDoc.id, 'enrollmentRequests', targetUid);
+        const requestSnap = await getDoc(requestRef);
+        if (requestSnap?.exists() && requestSnap.data()['status'] === 'pending') {
+          await updateDoc(requestRef, {
+            status: 'rejected',
+            reviewedBy: adminUid,
+            reviewedAt: serverTimestamp(),
+            rejectionReason: requestRejectionReason,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      })
+    );
   }
 
   mapError(error: unknown): string {

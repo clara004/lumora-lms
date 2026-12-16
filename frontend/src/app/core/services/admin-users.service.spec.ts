@@ -290,4 +290,18 @@ describe('AdminUsersService', () => {
     await service.deleteUser('student-1');
     expect(firestoreMocks.deleteDoc).toHaveBeenCalledWith({ path: 'users/student-1' });
   });
+
+  it('deactivates active enrollments when removing a student from a course', async () => {
+    firestoreMocks.getDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({ studentId: 'student-1', courseId: 'course-1', status: 'active' }),
+    });
+
+    await service.removeStudentFromCourse('course-1', 'student-1');
+
+    expect(firestoreMocks.updateDoc).toHaveBeenCalledWith(
+      { path: 'courses/course-1/enrollments/student-1' },
+      { status: 'inactive', updatedAt: 'server-time' },
+    );
+  });
 });

@@ -1118,9 +1118,10 @@ service cloud.firestore {
         )
           && request.resource.data.createdAt == request.time;
 
-        // Re-activate an existing non-active record in place. Identity and
-        // creation time remain fixed; active records cannot be reassigned.
-        allow update: if resource.data.studentId == studentId
+        // Re-activate an existing non-active record in place, or allow an approved
+        // admin to deactivate an active enrollment (e.g. unenroll / promotion).
+        allow update: if (
+          resource.data.studentId == studentId
           && resource.data.courseId == courseId
           && resource.data.status != 'active'
           && request.resource.data.diff(resource.data)
@@ -1138,7 +1139,18 @@ service cloud.firestore {
                 || !(resource.data.createdAt is timestamp))
               && request.resource.data.createdAt == request.time
             )
-          );
+          )
+        ) || (
+          isApprovedAdmin()
+          && resource.data.studentId == studentId
+          && resource.data.courseId == courseId
+          && resource.data.status == 'active'
+          && request.resource.data.diff(resource.data)
+            .affectedKeys()
+            .hasOnly(['status', 'updatedAt'])
+          && request.resource.data.status == 'inactive'
+          && request.resource.data.updatedAt == request.time
+        );
 
         allow delete: if false;
       }

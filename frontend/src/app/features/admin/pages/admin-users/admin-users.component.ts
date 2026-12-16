@@ -236,6 +236,22 @@ export class AdminUsersComponent implements OnInit {
     }
   }
 
+  async removeEnrollment(enrollment: CourseEnrollment): Promise<void> {
+    if (enrollment.status !== 'active' || this.assignmentSaving()) return;
+    this.assignmentSaving.set(true);
+    this.assignmentError.set(null);
+    this.assignmentSuccess.set(null);
+    try {
+      await this.adminUsersService.removeStudentFromCourse(enrollment.courseId, enrollment.studentId);
+      this.assignmentSuccess.set(`Removed ${enrollment.studentName} from the course roster.`);
+      await this.loadCourseEnrollments(enrollment.courseId);
+    } catch (error) {
+      this.assignmentError.set(this.adminUsersService.mapError(error));
+    } finally {
+      this.assignmentSaving.set(false);
+    }
+  }
+
   private async loadCourseEnrollments(courseId: string): Promise<void> {
     this.assignmentLoading.set(true);
     this.assignmentError.set(null);
@@ -533,7 +549,7 @@ export class AdminUsersComponent implements OnInit {
       this.pendingConfirmation.set(null);
       this.confirmationForm.reset({ reason: '' });
       this.institutionalIdReviewConfirmed.set(false);
-      await this.loadUsers();
+      await Promise.all([this.loadUsers(), this.loadAssignmentOptions()]);
     } catch (error) {
       this.actionError.set(this.adminUsersService.mapError(error));
     } finally {

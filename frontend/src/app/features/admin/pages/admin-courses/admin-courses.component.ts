@@ -119,7 +119,11 @@ export class AdminCoursesComponent implements OnInit {
 
   async saveCourse(): Promise<void> {
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.saving()) return;
+    if (this.saving()) return;
+    if (this.form.invalid) {
+      this.error.set('Please fill in all required fields (*) and fix any invalid values before saving.');
+      return;
+    }
     const adminUid = this.auth.currentUser?.uid;
     if (!adminUid) { this.error.set('Your administrator session has expired. Sign in again.'); return; }
     this.saving.set(true);

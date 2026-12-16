@@ -41,6 +41,7 @@ describe('AdminUsersComponent', () => {
     assignStudentToCourse: ReturnType<typeof vi.fn>;
     approveEnrollmentRequest: ReturnType<typeof vi.fn>;
     rejectEnrollmentRequest: ReturnType<typeof vi.fn>;
+    removeStudentFromCourse: ReturnType<typeof vi.fn>;
     mapError: ReturnType<typeof vi.fn>;
   };
 
@@ -95,6 +96,7 @@ describe('AdminUsersComponent', () => {
       assignStudentToCourse: vi.fn().mockResolvedValue(undefined),
       approveEnrollmentRequest: vi.fn().mockResolvedValue(undefined),
       rejectEnrollmentRequest: vi.fn().mockResolvedValue(undefined),
+      removeStudentFromCourse: vi.fn().mockResolvedValue(undefined),
       mapError: vi.fn().mockReturnValue('Admin operation failed.'),
     };
 
@@ -278,5 +280,16 @@ describe('AdminUsersComponent', () => {
     component.openConfirmation('delete', makeUser());
     await component.confirmAction();
     expect(adminUsersServiceMock.deleteUser).toHaveBeenCalledWith('student-1');
+    expect(adminUsersServiceMock.listApprovedStudents).toHaveBeenCalledTimes(3);
+
+    await component.removeEnrollment({
+      studentId: 'student-1',
+      courseId: 'course-1',
+      status: 'active',
+      studentName: 'Jane Student',
+      studentEmail: 'student-1@example.com',
+      assignedBy: 'admin-1',
+    });
+    expect(adminUsersServiceMock.removeStudentFromCourse).toHaveBeenCalledWith('course-1', 'student-1');
   });
 });

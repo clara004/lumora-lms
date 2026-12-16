@@ -236,6 +236,7 @@
           <th>Email</th>
           <th>Status</th>
           <th>Assigned by</th>
+          <th class="users-table__actions-col">Action</th>
         </tr>
       </thead>
       <tbody>
@@ -249,10 +250,24 @@
               </span>
             </td>
             <td data-label="Assigned by">{{ enrollment.assignedBy || 'Existing enrollment' }}</td>
+            <td data-label="Action" class="users-table__actions-col">
+              @if (enrollment.status === 'active') {
+                <button
+                  type="button"
+                  class="btn btn-danger-outline btn-sm"
+                  (click)="removeEnrollment(enrollment)"
+                  [disabled]="assignmentSaving()"
+                >
+                  Remove
+                </button>
+              } @else {
+                <span>—</span>
+              }
+            </td>
           </tr>
         } @empty {
           <tr>
-            <td colspan="4" class="empty-detail">
+            <td colspan="5" class="empty-detail">
               @if (assignmentLoading()) {
                 Loading course enrollments...
               } @else if (!assignmentForm.controls.courseId.value) {
