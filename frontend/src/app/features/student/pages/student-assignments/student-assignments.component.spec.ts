@@ -53,4 +53,20 @@ describe('StudentAssignmentsComponent', () => {
     expect(fixture.componentInstance.error()).toContain('Answer every question');
     expect(learning.saveAssessmentSubmission).not.toHaveBeenCalled();
   });
+
+  it('submits a written assignment response without requiring file storage', async () => {
+    const assignment = {
+      id: 'asg-1', courseId: 'course-1', courseTitle: 'HCI', title: 'Essay', description: 'Submit response.',
+      dueAt: null, maxPoints: 100, status: 'published', submission: null, grade: null,
+    };
+    learning.listAssignments.mockResolvedValue([assignment]);
+    await fixture.componentInstance.ngOnInit();
+    fixture.componentInstance.select(assignment);
+    fixture.componentInstance.notes.set('Completed evaluation report: https://example.com/report');
+    await fixture.componentInstance.submit();
+    expect(learning.saveSubmission).toHaveBeenCalledWith(
+      'student-1', assignment, 'Completed evaluation report: https://example.com/report', true, undefined,
+    );
+    expect(storage.uploadSubmissionFile).not.toHaveBeenCalled();
+  });
 });

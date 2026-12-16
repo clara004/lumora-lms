@@ -62,7 +62,7 @@ export class StudentAssignmentsComponent implements OnInit {
     const selected=this.selected(); if(!selected)return;
     if(selected.isAssessment){const unanswered=(selected.questions??[]).filter((q)=>!this.answers()[q.id]?.trim());if(unanswered.length){this.error.set('Answer every question before submitting the assessment.');return;}await this.save(true);return;}
     const oldFiles=Array.isArray(selected.submission?.['attachments'])?selected.submission['attachments']:[];
-    if(!this.selectedFile()&&!oldFiles.length){this.error.set('Choose a submission file before submitting. File uploads need a storage provider.');return;}
+    if(!this.selectedFile()&&!oldFiles.length&&!this.notes().trim()){this.error.set('Enter a submission response/notes or attach a file before submitting.');return;}
     await this.save(true);
   }
   private async save(submit:boolean):Promise<void>{
