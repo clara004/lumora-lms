@@ -1,7 +1,37 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, InjectionToken, inject } from '@angular/core';
 import {
   Firestore, Timestamp, collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where,
 } from '@angular/fire/firestore';
+
+export interface AdminCoursesFirestoreGateway {
+  collection: typeof collection;
+  doc: typeof doc;
+  getDoc: typeof getDoc;
+  getDocs: typeof getDocs;
+  query: typeof query;
+  serverTimestamp: typeof serverTimestamp;
+  setDoc: typeof setDoc;
+  updateDoc: typeof updateDoc;
+  where: typeof where;
+}
+
+export const ADMIN_COURSES_FIRESTORE_GATEWAY = new InjectionToken<AdminCoursesFirestoreGateway>(
+  'ADMIN_COURSES_FIRESTORE_GATEWAY',
+  {
+    providedIn: 'root',
+    factory: () => ({
+      collection,
+      doc,
+      getDoc,
+      getDocs,
+      query,
+      serverTimestamp,
+      setDoc,
+      updateDoc,
+      where,
+    }),
+  },
+);
 
 export type AdminCourseStatus = 'draft' | 'published' | 'archived';
 
@@ -54,18 +84,19 @@ export interface AdminCourseInput {
 @Injectable({ providedIn: 'root' })
 export class AdminCoursesService {
   private readonly firestore = inject(Firestore);
+  private readonly gateway = inject(ADMIN_COURSES_FIRESTORE_GATEWAY);
 
   async listCourses(): Promise<AdminCourse[]> {
-    const snapshot = await getDocs(collection(this.firestore, 'courses'));
+    const snapshot = await this.gateway.getDocs(this.gateway.collection(this.firestore, 'courses'));
     return snapshot.docs
       .map((item) => this.parseCourse(item.id, item.data()))
       .sort((a, b) => a.code.localeCompare(b.code));
   }
 
   async listInstructors(): Promise<InstructorAssignmentOption[]> {
-    const snapshot = await getDocs(query(
-      collection(this.firestore, 'users'),
-      where('role', '==', 'instructor'),
+    const snapshot = await this.gateway.getDocs(this.gateway.query(
+      this.gateway.collection(this.firestore, 'users'),
+      this.gateway.where('role', '==', 'instructor'),
     ));
     return snapshot.docs.map((item) => {
       const data = item.data();
@@ -81,9 +112,9 @@ export class AdminCoursesService {
   async createCourse(adminUid: string, input: AdminCourseInput): Promise<string> {
     if (!this.validUid(adminUid)) throw new Error('A valid administrator account is required.');
     const value = this.validate(input);
-    const ref = doc(collection(this.firestore, 'courses'));
-    const now = serverTimestamp();
-    await setDoc(ref, {
+    const ref = this.gateway.doc(this.gateway.collection(this.firestore, 'courses'));
+    const now = this.gateway.serverTimestamp();
+    await this.gateway.setDoc(ref, {
       courseId: ref.id,
       ...value,
       createdBy: adminUid,
@@ -96,22 +127,22 @@ export class AdminCoursesService {
   async updateCourse(courseId: string, input: AdminCourseInput): Promise<void> {
     if (!this.validUid(courseId)) throw new Error('Invalid course ID.');
     const value = this.validate(input);
-    const ref = doc(this.firestore, 'courses', courseId);
-    const existing = await getDoc(ref);
+    const ref = this.gateway.doc(this.firestore, 'courses', courseId);
+    const existing = await this.gateway.getDoc(ref);
     if (!existing.exists()) throw new Error('The course no longer exists.');
     if (existing.data()['status'] === 'archived') {
       throw new Error('Archived courses cannot be edited or republished.');
     }
-    await updateDoc(ref, { ...value, updatedAt: serverTimestamp() });
+    await this.gateway.updateDoc(ref, { ...value, updatedAt: this.gateway.serverTimestamp() });
   }
 
   async archiveCourse(courseId: string): Promise<void> {
     if (!this.validUid(courseId)) throw new Error('Invalid course ID.');
-    const ref = doc(this.firestore, 'courses', courseId);
-    const existing = await getDoc(ref);
+    const ref = this.gateway.doc(this.firestore, 'courses', courseId);
+    const existing = await this.gateway.getDoc(ref);
     if (!existing.exists()) throw new Error('The course no longer exists.');
     if (existing.data()['status'] === 'archived') return;
-    await updateDoc(ref, { status: 'archived', updatedAt: serverTimestamp() });
+    await this.gateway.updateDoc(ref, { status: 'archived', updatedAt: this.gateway.serverTimestamp() });
   }
 
   mapError(error: unknown): string {
