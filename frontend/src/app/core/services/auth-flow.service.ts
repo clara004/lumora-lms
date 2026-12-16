@@ -74,7 +74,7 @@ export class AuthFlowService {
   }
 
   /**
-   * Creates the pending student Firestore profile only after confirming emailVerified === true.
+   * Creates the pending student or instructor Firestore profile only after confirming emailVerified === true.
    */
   async createPendingStudentProfileForCurrentUser(
     displayNameOverride?: string
@@ -108,6 +108,7 @@ export class AuthFlowService {
       uid: user.uid,
       email: user.email,
       displayName: finalDisplayName,
+      role: registrationDraft?.role ?? 'student',
       institutionalId: registrationDraft?.institutionalId ?? null,
       registrationPolicyAcceptedAt: registrationDraft?.policyAcceptedAt ?? null,
     }, registrationDraft);

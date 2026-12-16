@@ -222,7 +222,7 @@ export class AdminUsersComponent implements OnInit {
   }
 
   async onQuickFilterPending(): Promise<void> {
-    this.selectedRoleFilter.set('student');
+    this.selectedRoleFilter.set('all');
     this.selectedStatusFilter.set('pending');
     this.searchQuery.set('');
     this.pendingConfirmation.set(null);
@@ -256,11 +256,11 @@ export class AdminUsersComponent implements OnInit {
   }
 
   canApprove(user: UserProfile): boolean {
-    return user.role === 'student' && user.status === 'pending';
+    return (user.role === 'student' || user.role === 'instructor') && user.status === 'pending';
   }
 
   canReject(user: UserProfile): boolean {
-    return user.role === 'student' && user.status === 'pending';
+    return (user.role === 'student' || user.role === 'instructor') && user.status === 'pending';
   }
 
   canSuspend(user: UserProfile): boolean {
@@ -291,15 +291,20 @@ export class AdminUsersComponent implements OnInit {
     this.idReviewError.set(null);
     this.institutionalIdReviewConfirmed.set(false);
 
+    const isInstructor = user.role === 'instructor';
     switch (type) {
       case 'approve':
         this.pendingConfirmation.set({
           type,
           user,
-          title: 'Approve Student Registration',
-          description: user.institutionalId
-            ? `Review the applicant's student ID against university records. Approval will mark that ID reviewed, allocate a unique student number, and grant student portal access.`
-            : `Approving ${user.displayName || user.email} will allocate a unique student number and grant student portal access. No institutional ID was supplied for review.`,
+          title: isInstructor ? 'Approve Instructor Registration' : 'Approve Student Registration',
+          description: isInstructor
+            ? user.institutionalId
+              ? `Review the applicant's faculty ID against university records. Approval will verify that ID and grant Instructor Workspace access.`
+              : `Approving ${user.displayName || user.email} will grant Instructor Workspace access.`
+            : user.institutionalId
+              ? `Review the applicant's student ID against university records. Approval will mark that ID reviewed, allocate a unique student number, and grant student portal access.`
+              : `Approving ${user.displayName || user.email} will allocate a unique student number and grant student portal access. No institutional ID was supplied for review.`,
           confirmLabel: 'Confirm Approval',
           reasonRequired: false,
           isDestructive: false,
@@ -309,7 +314,7 @@ export class AdminUsersComponent implements OnInit {
         this.pendingConfirmation.set({
           type,
           user,
-          title: 'Reject Student Registration',
+          title: isInstructor ? 'Reject Instructor Registration' : 'Reject Student Registration',
           description: `Rejecting ${user.displayName || user.email} denies access to Lumora. Rejected accounts cannot be restored automatically.`,
           confirmLabel: 'Confirm Rejection',
           reasonRequired: false,
@@ -403,12 +408,18 @@ export class AdminUsersComponent implements OnInit {
             pending.user.uid,
             Boolean(pending.user.institutionalId && this.institutionalIdReviewConfirmed())
           );
-          this.successMessage.set(
-            `Approved ${pending.user.displayName || pending.user.email}${pending.user.institutionalId ? ', reviewed the institutional ID, and' : ' and'} assigned student number ${result.studentNumber}.`
-          );
+          if (pending.user.role === 'instructor') {
+            this.successMessage.set(
+              `Approved instructor ${pending.user.displayName || pending.user.email} and granted Instructor Workspace access.`
+            );
+          } else {
+            this.successMessage.set(
+              `Approved ${pending.user.displayName || pending.user.email}${pending.user.institutionalId ? ', reviewed the institutional ID, and' : ' and'} assigned student number ${result.studentNumber}.`
+            );
+          }
           break;
         case 'reject':
-          await this.adminUsersService.rejectStudent(pending.user.uid, trimmedReason);
+          await this.adminUsersService.rejectStudent(pending.user.uid, trimmedReason, pending.user.role);
           this.successMessage.set(
             `Rejected registration for ${pending.user.displayName || pending.user.email}.`
           );

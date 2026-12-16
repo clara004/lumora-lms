@@ -15,6 +15,7 @@ import { Observable, map } from 'rxjs';
 
 import {
   CreateStudentProfilePayload,
+  RegistrationRole,
   UpdateDisplayNamePayload,
   UserProfile,
   isUserRole,
@@ -25,6 +26,7 @@ export interface CreatePendingStudentProfileInput {
   uid: string;
   email: string;
   displayName: string;
+  role?: RegistrationRole;
   institutionalId?: string | null;
   registrationPolicyAcceptedAt?: Timestamp | null;
 }
@@ -34,9 +36,11 @@ export interface StudentRegistrationDraftInput {
   email: string;
   displayName: string;
   institutionalId: string;
+  role?: RegistrationRole;
 }
 
 export interface StudentRegistrationDraft extends StudentRegistrationDraftInput {
+  role?: RegistrationRole;
   policyAcceptedAt: Timestamp;
 }
 
@@ -86,6 +90,7 @@ export class UserProfileService {
     const email = input.email.trim();
     const displayName = input.displayName.trim();
     const institutionalId = input.institutionalId?.trim() || null;
+    const role: RegistrationRole = input.role === 'instructor' ? 'instructor' : 'student';
 
     if (!uid) {
       throw new Error('User ID is required to create a profile.');
@@ -101,11 +106,15 @@ export class UserProfileService {
       throw new Error('Institutional ID must be 100 characters or fewer.');
     }
 
+    if (role === 'instructor' && !institutionalId) {
+      throw new Error('Faculty / institutional ID is required for instructor registration.');
+    }
+
     return {
       uid,
       email,
       displayName,
-      role: 'student',
+      role,
       status: 'pending',
       studentNumber: null,
       institutionalId,
@@ -125,6 +134,7 @@ export class UserProfileService {
     const email = input.email.trim();
     const displayName = input.displayName.trim();
     const institutionalId = input.institutionalId.trim();
+    const role: RegistrationRole = input.role === 'instructor' ? 'instructor' : 'student';
     if (!uid || !email) {
       throw new Error('An authenticated account and email are required to save registration.');
     }
@@ -140,6 +150,7 @@ export class UserProfileService {
       email,
       displayName,
       institutionalId,
+      role,
       policyAcceptedAt: this.gateway.serverTimestamp(),
       createdAt: this.gateway.serverTimestamp(),
       updatedAt: this.gateway.serverTimestamp(),
@@ -154,6 +165,7 @@ export class UserProfileService {
       await this.gateway.updateDoc(draftRef, {
         displayName: payload['displayName'],
         institutionalId: payload['institutionalId'],
+        role: payload['role'],
         updatedAt: this.gateway.serverTimestamp(),
       });
       return;
@@ -178,11 +190,13 @@ export class UserProfileService {
     ) {
       throw new Error('Registration details could not be validated. Please retry registration.');
     }
+    const role: RegistrationRole = data['role'] === 'instructor' ? 'instructor' : 'student';
     return {
       uid,
       email: data['email'],
       displayName: data['displayName'],
       institutionalId: data['institutionalId'],
+      role,
       policyAcceptedAt: data['policyAcceptedAt'],
     };
   }
@@ -210,7 +224,7 @@ export class UserProfileService {
   }
 
   /**
-   * Creates a pending student profile in Firestore only if one does not already exist.
+   * Creates a pending profile (student or instructor) in Firestore only if one does not already exist.
    * Safe for retries after email verification.
    */
   async createPendingStudentProfile(
@@ -231,12 +245,20 @@ export class UserProfileService {
       return existing;
     }
 
-    const payload = this.buildPendingStudentProfilePayload(input);
+    const effectiveRole: RegistrationRole =
+      registrationDraft?.role === 'instructor' || input.role === 'instructor'
+        ? 'instructor'
+        : 'student';
+    const payload = this.buildPendingStudentProfilePayload({
+      ...input,
+      role: effectiveRole,
+    });
     const profileRef = this.gateway.doc(this.firestore, 'users', payload.uid);
     if (registrationDraft) {
       const batch = this.gateway.writeBatch(this.firestore);
       batch.set(profileRef, {
         ...payload,
+        role: effectiveRole,
         email: registrationDraft.email,
         displayName: registrationDraft.displayName,
         institutionalId: registrationDraft.institutionalId,

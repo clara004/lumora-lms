@@ -3,6 +3,9 @@ import { FieldValue, Timestamp } from '@angular/fire/firestore';
 export const USER_ROLES = ['student', 'instructor', 'admin'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
+export const REGISTRATION_ROLES = ['student', 'instructor'] as const;
+export type RegistrationRole = (typeof REGISTRATION_ROLES)[number];
+
 export const USER_STATUSES = [
   'pending',
   'approved',
@@ -34,7 +37,7 @@ export interface CreateStudentProfilePayload {
   uid: string;
   email: string;
   displayName: string;
-  role: 'student';
+  role: RegistrationRole;
   status: 'pending';
   studentNumber: null;
   institutionalId: string | null;

@@ -137,9 +137,21 @@ describe('UserProfileService', () => {
       })
     );
     const savedPayload = vi.mocked(gateway.setDoc).mock.calls[0][1] as Record<string, unknown>;
-    expect(savedPayload['role']).toBeUndefined();
+    expect(savedPayload['role']).toBe('student');
     expect(savedPayload['status']).toBeUndefined();
     expect(savedPayload['studentNumber']).toBeUndefined();
+
+    vi.mocked(gateway.getDoc).mockResolvedValueOnce({ exists: () => false } as never);
+    await service.saveStudentRegistrationDraft({
+      uid: 'inst-123',
+      email: 'instructor@example.com',
+      displayName: 'Dr. Ada Lovelace',
+      institutionalId: 'INS-2026-001',
+      role: 'instructor',
+    });
+    const instructorPayload = vi.mocked(gateway.setDoc).mock.calls[1][1] as Record<string, unknown>;
+    expect(instructorPayload['role']).toBe('instructor');
+    expect(instructorPayload['status']).toBeUndefined();
 
     vi.mocked(gateway.getDoc).mockResolvedValueOnce({ exists: () => true } as never);
     await service.saveStudentRegistrationDraft({

@@ -16,7 +16,10 @@
         </a>
       } @else {
         <a routerLink="/login" class="btn btn-primary">Sign in</a>
-        <a routerLink="/register" class="btn btn-secondary">Create student account</a>
+        <a routerLink="/register" class="btn btn-secondary">Create account</a>
+        <a routerLink="/register" [queryParams]="{ role: 'instructor' }" class="btn btn-secondary">
+          Instructor registration
+        </a>
       }
     </div>
 

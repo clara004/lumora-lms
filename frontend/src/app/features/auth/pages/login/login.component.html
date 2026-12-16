@@ -82,7 +82,7 @@
         <span class="spinner" aria-hidden="true"></span>
         Signing in...
       } @else {
-        Sign In to Student Portal <span aria-hidden="true">→</span>
+        Sign In to Portal <span aria-hidden="true">→</span>
       }
     </button>
 
@@ -93,8 +93,10 @@
   </form>
 
   <div class="auth-links">
-    New student at the university?
-    <a routerLink="/register" class="auth-link">Register an account</a>
+    New to Lumora?
+    <a routerLink="/register" class="auth-link">Register as student</a>
+    ·
+    <a routerLink="/register" [queryParams]="{ role: 'instructor' }" class="auth-link">Register as instructor</a>
   </div>
 
 </app-auth-shell>

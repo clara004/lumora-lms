@@ -193,20 +193,28 @@ export class AdminUsersService {
     const counterRef = doc(this.firestore, 'systemCounters', 'studentNumbers');
     return runTransaction(this.firestore, async (transaction) => {
       const userSnap = await transaction.get(userRef);
-      const counterSnap = await transaction.get(counterRef);
-      if (!userSnap.exists() || userSnap.data()['role'] !== 'student' || userSnap.data()['status'] !== 'pending') {
-        throw new Error('Only pending student registrations can be approved.');
-      }
       const user = userSnap.data();
-      const counter = counterSnap.exists() ? counterSnap.data() : {};
-      const year = new Date().getUTCFullYear();
-      const sequence = (counter['year'] === year && Number.isInteger(counter['lastSequence']) ? counter['lastSequence'] : 0) + 1;
-      const studentNumber = typeof user['studentNumber'] === 'string'
-        ? user['studentNumber']
-        : `LM-${year}-${String(sequence).padStart(5, '0')}`;
+      const role = user?.['role'];
+      if (
+        !userSnap.exists() ||
+        (role !== 'student' && role !== 'instructor') ||
+        user?.['status'] !== 'pending'
+      ) {
+        throw new Error('Only pending student or instructor registrations can be approved.');
+      }
       const idVerified = Boolean(user['institutionalId'] && institutionalIdReviewed);
-      if (!user['studentNumber']) {
-        transaction.set(counterRef, { year, lastSequence: sequence, updatedAt: serverTimestamp() });
+      let studentNumber: string | null = null;
+      if (role === 'student') {
+        const counterSnap = await transaction.get(counterRef);
+        const counter = counterSnap.exists() ? counterSnap.data() : {};
+        const year = new Date().getUTCFullYear();
+        const sequence = (counter['year'] === year && Number.isInteger(counter['lastSequence']) ? counter['lastSequence'] : 0) + 1;
+        studentNumber = typeof user['studentNumber'] === 'string'
+          ? user['studentNumber']
+          : `LM-${year}-${String(sequence).padStart(5, '0')}`;
+        if (!user['studentNumber']) {
+          transaction.set(counterRef, { year, lastSequence: sequence, updatedAt: serverTimestamp() });
+        }
       }
       transaction.update(userRef, {
         status: 'approved', studentNumber,
@@ -216,13 +224,14 @@ export class AdminUsersService {
         reviewedAt: serverTimestamp(), reviewedBy: adminUid,
         updatedAt: serverTimestamp(),
       });
-      return { ok: true, uid: targetUid, role: 'student', status: 'approved', studentNumber, auditLogId: '' };
+      return { ok: true, uid: targetUid, role, status: 'approved', studentNumber, auditLogId: '' };
     });
   }
 
   async rejectStudent(
     targetUid: string,
-    reason?: string
+    reason?: string,
+    targetRole: UserRole = 'student'
   ): Promise<AdminUserMutationResult> {
     const adminUid = this.auth.currentUser?.uid;
     if (!adminUid) return Promise.reject(new Error('Your session has expired. Please sign in again.'));
@@ -231,7 +240,14 @@ export class AdminUsersService {
       status: 'rejected', reviewedAt: serverTimestamp(), reviewedBy: adminUid,
       updatedAt: serverTimestamp(), ...(reason?.trim() ? { rejectionReason: reason.trim() } : {}),
     });
-    return { ok: true, uid: targetUid, role: 'student', status: 'rejected', studentNumber: null, auditLogId: '' };
+    return {
+      ok: true,
+      uid: targetUid,
+      role: targetRole === 'instructor' ? 'instructor' : 'student',
+      status: 'rejected',
+      studentNumber: null,
+      auditLogId: '',
+    };
   }
 
   suspendUser(

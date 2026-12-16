@@ -31,11 +31,16 @@ service cloud.firestore {
         && get(studentRegistrationDraftPath(uid)).data.email == request.resource.data.email
         && get(studentRegistrationDraftPath(uid)).data.displayName == request.resource.data.displayName
         && get(studentRegistrationDraftPath(uid)).data.institutionalId == request.resource.data.institutionalId
-        && get(studentRegistrationDraftPath(uid)).data.policyAcceptedAt == request.resource.data.registrationPolicyAcceptedAt;
+        && get(studentRegistrationDraftPath(uid)).data.policyAcceptedAt == request.resource.data.registrationPolicyAcceptedAt
+        && (
+          (!('role' in get(studentRegistrationDraftPath(uid)).data) && request.resource.data.role == 'student')
+          || ('role' in get(studentRegistrationDraftPath(uid)).data && get(studentRegistrationDraftPath(uid)).data.role == request.resource.data.role)
+        );
     }
 
     function hasApprovedRole(role) {
       return hasVerifiedEmail()
+        && exists(userProfilePath(request.auth.uid))
         && get(userProfilePath(request.auth.uid)).data.role == role
         && get(userProfilePath(request.auth.uid)).data.status == 'approved';
     }
@@ -779,7 +784,6 @@ service cloud.firestore {
         && request.resource.data.uid == uid
         && request.resource.data.email == request.auth.token.email
         && validNonEmptyString(request.resource.data.displayName, 100)
-        && request.resource.data.role == 'student'
         && request.resource.data.status == 'pending'
         && request.resource.data.studentNumber == null
         && request.resource.data.institutionalIdVerified == false
@@ -787,11 +791,13 @@ service cloud.firestore {
         && request.resource.data.institutionalIdVerifiedBy == null
         && (
           (
-            request.resource.data.institutionalId == null
+            request.resource.data.role == 'student'
+            && request.resource.data.institutionalId == null
             && request.resource.data.registrationPolicyAcceptedAt == null
           )
           || (
-            validNonEmptyString(request.resource.data.institutionalId, 100)
+            request.resource.data.role in ['student', 'instructor']
+            && validNonEmptyString(request.resource.data.institutionalId, 100)
             && request.resource.data.registrationPolicyAcceptedAt is timestamp
             && hasMatchingStudentRegistrationDraft(uid)
           )
@@ -810,7 +816,7 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time
         ) || (
           isApprovedAdmin()
-          && resource.data.role == 'student'
+          && resource.data.role in ['student', 'instructor']
           && resource.data.status == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'studentNumber', 'institutionalIdVerified',
@@ -824,7 +830,10 @@ service cloud.firestore {
           && (
             request.resource.data.status != 'approved'
             || (
-              request.resource.data.studentNumber is string
+              (
+                (resource.data.role == 'student' && request.resource.data.studentNumber is string)
+                || (resource.data.role == 'instructor' && request.resource.data.studentNumber == null)
+              )
               && request.resource.data.institutionalIdVerified is bool
               && (request.resource.data.institutionalIdVerified == false
                 || request.resource.data.institutionalIdVerifiedBy == request.auth.uid)
@@ -836,6 +845,28 @@ service cloud.firestore {
           )
         );
 
+      allow delete: if false;
+    }
+
+    match /instructorPreferences/{uid} {
+      allow get: if isApprovedInstructor() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if isApprovedInstructor()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasAll([
+          'courseSubmissions', 'enrollmentRequests', 'deadlineReminders',
+          'studentMessages', 'platformUpdates', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'courseSubmissions', 'enrollmentRequests', 'deadlineReminders',
+          'studentMessages', 'platformUpdates', 'updatedAt'
+        ])
+        && request.resource.data.courseSubmissions is bool
+        && request.resource.data.enrollmentRequests is bool
+        && request.resource.data.deadlineReminders is bool
+        && request.resource.data.studentMessages is bool
+        && request.resource.data.platformUpdates is bool
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
 
@@ -852,7 +883,7 @@ service cloud.firestore {
 
 
     // Applicants can save only their own identity claim before a profile exists.
-    // These records never contain role, status, or admin-assigned studentNumber fields.
+    // These records never contain approved statuses or admin-assigned studentNumber fields.
     match /registrationDrafts/{uid} {
       allow get: if isSignedIn() && request.auth.uid == uid;
       allow list: if false;
@@ -874,6 +905,7 @@ service cloud.firestore {
           'email',
           'displayName',
           'institutionalId',
+          'role',
           'policyAcceptedAt',
           'createdAt',
           'updatedAt'
@@ -882,6 +914,7 @@ service cloud.firestore {
         && request.resource.data.email == request.auth.token.email
         && validNonEmptyString(request.resource.data.displayName, 100)
         && validNonEmptyString(request.resource.data.institutionalId, 100)
+        && (!('role' in request.resource.data) || request.resource.data.role in ['student', 'instructor'])
         && request.resource.data.policyAcceptedAt == request.time
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
@@ -903,6 +936,7 @@ service cloud.firestore {
           'email',
           'displayName',
           'institutionalId',
+          'role',
           'policyAcceptedAt',
           'createdAt',
           'updatedAt'
@@ -911,8 +945,9 @@ service cloud.firestore {
         && request.resource.data.email == resource.data.email
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.policyAcceptedAt == resource.data.policyAcceptedAt
+        && (!('role' in request.resource.data) || request.resource.data.role in ['student', 'instructor'])
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['displayName', 'institutionalId', 'updatedAt'])
+          .hasOnly(['displayName', 'institutionalId', 'role', 'updatedAt'])
         && validNonEmptyString(request.resource.data.displayName, 100)
         && validNonEmptyString(request.resource.data.institutionalId, 100)
         && request.resource.data.updatedAt == request.time;
@@ -940,6 +975,28 @@ service cloud.firestore {
         && request.resource.data.newMaterials is bool
         && request.resource.data.assignmentDeadlines is bool
         && request.resource.data.gradePublication is bool
+        && request.resource.data.platformUpdates is bool
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /instructorPreferences/{uid} {
+      allow get: if isApprovedInstructor() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if isApprovedInstructor()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasAll([
+          'courseSubmissions', 'enrollmentRequests', 'deadlineReminders',
+          'studentMessages', 'platformUpdates', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'courseSubmissions', 'enrollmentRequests', 'deadlineReminders',
+          'studentMessages', 'platformUpdates', 'updatedAt'
+        ])
+        && request.resource.data.courseSubmissions is bool
+        && request.resource.data.enrollmentRequests is bool
+        && request.resource.data.deadlineReminders is bool
+        && request.resource.data.studentMessages is bool
         && request.resource.data.platformUpdates is bool
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
@@ -1322,6 +1379,40 @@ service cloud.firestore {
             allow update, delete: if false;
           }
         }
+      }
+
+      match /announcements/{announcementId} {
+        allow get, list: if isApprovedAdmin()
+          || isAssignedInstructor(courseId)
+          || hasActiveEnrollment(courseId);
+
+        allow create: if canManageCourse(courseId)
+          && request.resource.data.keys().hasAll([
+            'announcementId', 'courseId', 'title', 'body',
+            'authorId', 'authorName', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'announcementId', 'courseId', 'title', 'body',
+            'authorId', 'authorName', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.announcementId == announcementId
+          && request.resource.data.courseId == courseId
+          && validNonEmptyString(request.resource.data.title, 150)
+          && validNonEmptyString(request.resource.data.body, 5000)
+          && request.resource.data.authorId == request.auth.uid
+          && validNonEmptyString(request.resource.data.authorName, 120)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if canManageCourse(courseId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title', 'body', 'updatedAt'
+          ])
+          && validNonEmptyString(request.resource.data.title, 150)
+          && validNonEmptyString(request.resource.data.body, 5000)
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if false;
       }
 
       match /studentNotes/{studentId} {

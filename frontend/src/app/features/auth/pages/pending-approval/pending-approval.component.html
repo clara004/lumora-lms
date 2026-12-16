@@ -2,7 +2,11 @@
   <span class="status-badge status-badge--pending">Pending Administrator Approval</span>
   <h1 class="auth-title">Your account is under review</h1>
   <p class="auth-subtitle">
-    Your email address is verified and your student registration has been submitted. An administrator must approve your account before you can access courses.
+    @if (profile()?.role === 'instructor') {
+      Your email address is verified and your instructor registration has been submitted. An administrator must verify your faculty credentials before you can access the Instructor Workspace.
+    } @else {
+      Your email address is verified and your student registration has been submitted. An administrator must approve your account before you can access courses.
+    }
   </p>
 
   @if (profile(); as currentProfile) {
@@ -19,6 +23,12 @@
         <span class="info-label">Role</span>
         <span class="info-value">{{ currentProfile.role }}</span>
       </div>
+      @if (currentProfile.institutionalId) {
+        <div class="info-row">
+          <span class="info-label">{{ currentProfile.role === 'instructor' ? 'Faculty ID' : 'Institutional ID' }}</span>
+          <span class="info-value">{{ currentProfile.institutionalId }}</span>
+        </div>
+      }
       <div class="info-row">
         <span class="info-label">Account status</span>
         <span class="info-value">{{ currentProfile.status }}</span>

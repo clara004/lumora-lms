@@ -44,6 +44,36 @@
   background: var(--color-primary);
 }
 
+.role-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 16px;
+  border: 1px solid #dce5ef;
+  border-radius: 7px;
+  background: #f3f6fa;
+}
+
+.role-switch__btn {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #52657d;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.role-switch__btn--active {
+  background: #fff;
+  color: var(--color-primary);
+  box-shadow: 0 1px 2px rgba(25, 54, 91, 0.1);
+}
+
 .registration-heading h1 {
   margin: 0 0 5px;
   color: var(--color-primary);
@@ -299,7 +329,8 @@
 
 @media (max-width: 620px) {
   .registration-grid--identity,
-  .registration-grid--password {
+  .registration-grid--password,
+  .role-switch {
     grid-template-columns: 1fr;
     gap: 12px;
   }

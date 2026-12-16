@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import {
   AbstractControl,
   FormBuilder,
@@ -7,8 +7,10 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { User } from '@angular/fire/auth';
+
+import { RegistrationRole } from '../../../../core/models/user.model';
 
 import { AuthFlowService } from '../../../../core/services/auth-flow.service';
 import { AuthService } from '../../../../core/services/auth.service';
@@ -44,13 +46,16 @@ function passwordMatchValidator(group: AbstractControl): ValidationErrors | null
   templateUrl: './register.component.html',
   styleUrl: './register.component.scss',
 })
-export class RegisterComponent {
+export class RegisterComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly authService = inject(AuthService);
   private readonly userProfileService = inject(UserProfileService);
   private readonly authFlow = inject(AuthFlowService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
+  readonly selectedRole = signal<RegistrationRole>('student');
+  readonly isInstructorRole = computed(() => this.selectedRole() === 'instructor');
   readonly showPassword = signal(false);
   readonly showConfirmPassword = signal(false);
   readonly isSubmitting = signal(false);
@@ -67,6 +72,18 @@ export class RegisterComponent {
     },
     { validators: [passwordMatchValidator] }
   );
+
+  ngOnInit(): void {
+    const requestedRole = this.route.snapshot.queryParamMap.get('role');
+    if (requestedRole === 'instructor' || requestedRole === 'student') {
+      this.selectedRole.set(requestedRole);
+    }
+  }
+
+  setRole(role: RegistrationRole): void {
+    this.selectedRole.set(role);
+    this.errorMessage.set(null);
+  }
 
   togglePasswordVisibility(): void {
     this.showPassword.update((current) => !current);
@@ -116,12 +133,14 @@ export class RegisterComponent {
     );
 
     if (this.form.invalid) {
+      this.form.markAllAsTouched();
       return;
     }
 
     this.errorMessage.set(null);
     this.isSubmitting.set(true);
     const { displayName, email, institutionalId } = this.form.getRawValue();
+    const role = this.selectedRole();
     const normalizedEmail = email.trim();
     let user: User | null = null;
     let accountCreatedForThisAttempt = false;
@@ -155,6 +174,7 @@ export class RegisterComponent {
           email: draftEmail,
           displayName: displayName.trim(),
           institutionalId: institutionalId.trim(),
+          ...(role === 'instructor' ? { role: 'instructor' as const } : {}),
         });
       } catch (draftError) {
         if (accountCreatedForThisAttempt) {

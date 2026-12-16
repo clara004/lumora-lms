@@ -321,7 +321,7 @@
         </div>
         @if (user.institutionalId) {
           <div class="info-row">
-            <span class="info-label">Applicant student ID</span>
+            <span class="info-label">{{ user.role === 'instructor' ? 'Applicant faculty ID' : 'Applicant student ID' }}</span>
             <span class="info-value mono-text">{{ user.institutionalId }}</span>
           </div>
           <div class="info-row">
@@ -352,7 +352,7 @@
                 (change)="institutionalIdReviewConfirmed.set($any($event.target).checked); idReviewError.set(null); actionError.set(null)"
               />
               <span>
-                I reviewed applicant student ID
+                I reviewed applicant {{ confirm.user.role === 'instructor' ? 'faculty ID' : 'student ID' }}
                 <strong class="mono-text">{{ confirm.user.institutionalId }}</strong>
                 against university records.
               </span>
@@ -420,7 +420,7 @@
               class="btn btn-primary btn-full"
               (click)="openConfirmation('approve', user)"
             >
-              Approve Student & Assign Number
+              {{ user.role === 'instructor' ? 'Approve Instructor' : 'Approve Student & Assign Number' }}
             </button>
           }
 
