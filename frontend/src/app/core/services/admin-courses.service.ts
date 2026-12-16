@@ -117,6 +117,7 @@ export class AdminCoursesService {
     await this.gateway.setDoc(ref, {
       courseId: ref.id,
       ...value,
+      instructorId: value.instructorIds[0] ?? null,
       createdBy: adminUid,
       createdAt: now,
       updatedAt: now,
@@ -133,7 +134,11 @@ export class AdminCoursesService {
     if (existing.data()['status'] === 'archived') {
       throw new Error('Archived courses cannot be edited or republished.');
     }
-    await this.gateway.updateDoc(ref, { ...value, updatedAt: this.gateway.serverTimestamp() });
+    await this.gateway.updateDoc(ref, {
+      ...value,
+      instructorId: value.instructorIds[0] ?? null,
+      updatedAt: this.gateway.serverTimestamp(),
+    });
   }
 
   async archiveCourse(courseId: string): Promise<void> {
@@ -158,8 +163,9 @@ export class AdminCoursesService {
     if (!title || title.length > 150) throw new Error('Course title is required (max 150 characters).');
     if (!code || code.length > 32) throw new Error('Course code is required (max 32 characters).');
     if (!description || description.length > 5000) throw new Error('Course description is required (max 5,000 characters).');
-    if (instructorIds.length > 1 || instructorIds.some((uid) => !this.validUid(uid))) {
-      throw new Error('Choose one valid instructor account per course.');
+    if (instructorIds.length > 1) throw new Error('Choose at most one instructor per course.');
+    if (instructorIds.some((uid) => !this.validUid(uid))) {
+      throw new Error('The selected instructor account has an invalid ID.');
     }
     if (!Number.isInteger(input.credits) || input.credits < 0 || input.credits > 30) {
       throw new Error('Credits must be a whole number from 0 to 30.');
@@ -221,5 +227,7 @@ export class AdminCoursesService {
 
   private string(value: unknown): string { return typeof value === 'string' ? value : ''; }
   private number(value: unknown, fallback: number): number { return typeof value === 'number' && Number.isFinite(value) ? value : fallback; }
-  private validUid(value: string): boolean { return /^[A-Za-z0-9_-]{1,128}$/.test(value); }
+  private validUid(value: string): boolean {
+    return value.length > 0 && value.length <= 128 && !value.includes('/');
+  }
 }

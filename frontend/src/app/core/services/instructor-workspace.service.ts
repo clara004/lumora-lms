@@ -273,7 +273,7 @@ export class InstructorWorkspaceService {
   async listMyCourses(instructorUid: string): Promise<InstructorCourse[]> {
     const q = query(
       collection(this.firestore, 'courses'),
-      where('instructorIds', 'array-contains', instructorUid)
+      where('instructorId', '==', instructorUid)
     );
     const snap = await getDocs(q);
     return snap.docs
@@ -309,6 +309,7 @@ export class InstructorWorkspaceService {
       status: input.status,
       credits: Number(input.credits),
       instructorIds: [instructorUid],
+      instructorId: instructorUid,
       instructorName: instructorName.trim() || 'Course Faculty',
       category: input.category.trim() || 'Computer Science',
       term: input.term.trim() || 'Fall 2026',

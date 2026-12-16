@@ -54,7 +54,7 @@ describe('InstructorWorkspaceService', () => {
 
   it('queries only courses assigned to the signed-in instructor', async () => {
     await service.listMyCourses('instructor-1');
-    expect(firestoreMocks.where).toHaveBeenCalledWith('instructorIds', 'array-contains', 'instructor-1');
+    expect(firestoreMocks.where).toHaveBeenCalledWith('instructorId', '==', 'instructor-1');
     expect(firestoreMocks.getDocs).toHaveBeenCalled();
   });
 
@@ -63,7 +63,7 @@ describe('InstructorWorkspaceService', () => {
     expect(firestoreMocks.setDoc).toHaveBeenCalledWith(
       expect.objectContaining({ path: 'courses/generated-id' }),
       expect.objectContaining({
-        courseId: 'generated-id', createdBy: 'instructor-1', instructorIds: ['instructor-1'], status: 'draft',
+        courseId: 'generated-id', createdBy: 'instructor-1', instructorIds: ['instructor-1'], instructorId: 'instructor-1', status: 'draft',
       }),
     );
   });

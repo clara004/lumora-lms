@@ -81,8 +81,10 @@ service cloud.firestore {
         && profile.role == 'instructor'
         && profile.status == 'approved'
         && course != null
-        && course.instructorIds is list
-        && request.auth.uid in course.instructorIds;
+        && (
+          (('instructorId' in course) && course.instructorId == request.auth.uid)
+          || (course.instructorIds is list && request.auth.uid in course.instructorIds)
+        );
     }
 
     function isUserCourseInstructor(courseId) {
@@ -300,6 +302,7 @@ service cloud.firestore {
         && (!('department' in data) || (data.department is string && data.department.size() <= 120))
         && (!('instructorName' in data) || (data.instructorName is string && data.instructorName.size() <= 120))
         && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+        && (!('instructorId' in data) || data.instructorId == null || (data.instructorId is string && data.instructorId.size() <= 128))
         && (!('capacity' in data) || (data.capacity is int && data.capacity >= 1 && data.capacity <= 2000))
         && (!('prerequisites' in data) || (data.prerequisites is list && data.prerequisites.size() <= 20))
         && (!('learningObjectives' in data) || (data.learningObjectives is list && data.learningObjectives.size() <= 30))
@@ -311,17 +314,18 @@ service cloud.firestore {
       return isApprovedAdmin()
         && data.keys().hasAll([
           'courseId', 'title', 'code', 'description', 'status', 'credits',
-          'instructorIds', 'createdBy', 'createdAt', 'updatedAt'
+          'instructorIds', 'instructorId', 'createdBy', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'courseId', 'title', 'code', 'description', 'status', 'credits',
-          'instructorIds', 'instructorName', 'category', 'term', 'schedule',
+          'instructorIds', 'instructorId', 'instructorName', 'category', 'term', 'schedule',
           'location', 'capacity', 'level', 'department', 'prerequisites',
           'learningObjectives', 'modules', 'imageUrl', 'createdBy', 'createdAt', 'updatedAt'
         ])
         && data.courseId == courseId
         && data.createdBy == request.auth.uid
         && data.createdAt == request.time
+        && data.instructorId == (data.instructorIds.size() == 1 ? data.instructorIds[0] : null)
         && data.status in ['draft', 'published']
         && validCourseFields(data, true);
     }
@@ -330,17 +334,18 @@ service cloud.firestore {
       return isApprovedInstructor()
         && data.keys().hasAll([
           'courseId', 'title', 'code', 'description', 'status', 'credits',
-          'instructorIds', 'createdBy', 'createdAt', 'updatedAt'
+          'instructorIds', 'instructorId', 'createdBy', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'courseId', 'title', 'code', 'description', 'status', 'credits',
-          'instructorIds', 'instructorName', 'category', 'term', 'schedule',
+          'instructorIds', 'instructorId', 'instructorName', 'category', 'term', 'schedule',
           'location', 'capacity', 'level', 'department', 'prerequisites',
           'learningObjectives', 'modules', 'imageUrl', 'createdBy', 'createdAt', 'updatedAt'
         ])
         && data.courseId == courseId
         && data.createdBy == request.auth.uid
         && data.createdAt == request.time
+        && data.instructorId == request.auth.uid
         && data.status in ['draft', 'published']
         && data.instructorIds.size() == 1
         && data.instructorIds[0] == request.auth.uid
@@ -358,6 +363,8 @@ service cloud.firestore {
         && data.createdBy == oldData.createdBy
         && data.createdAt == oldData.createdAt
         && data.instructorIds == oldData.instructorIds
+        && ((!('instructorId' in oldData) && !('instructorId' in data))
+          || data.instructorId == oldData.instructorId)
         && oldData.status != 'archived'
         && data.status in ['draft', 'published']
         && validCourseFields(data, false);
@@ -368,14 +375,15 @@ service cloud.firestore {
         && data.diff(oldData).affectedKeys().hasOnly([
           'title', 'code', 'description', 'status', 'credits', 'instructorName',
           'category', 'term', 'schedule', 'location', 'capacity', 'level',
-          'department', 'imageUrl', 'instructorIds', 'prerequisites', 'learningObjectives', 'modules', 'updatedAt'
+          'department', 'imageUrl', 'instructorIds', 'instructorId', 'prerequisites', 'learningObjectives', 'modules', 'updatedAt'
         ])
         && data.courseId == courseId
         && data.createdBy == oldData.createdBy
         && data.createdAt == oldData.createdAt
         && (oldData.status != 'archived' || data.status == 'archived')
         && validCourseFields(data, false)
-        && (data.instructorIds == oldData.instructorIds || validInstructorIds(data.instructorIds));
+        && (data.instructorIds == oldData.instructorIds || validInstructorIds(data.instructorIds))
+        && data.instructorId == (data.instructorIds.size() == 1 ? data.instructorIds[0] : null);
     }
 
     function validOptionalAssignmentAttachments(data, courseId, assignmentId) {
@@ -1054,8 +1062,12 @@ service cloud.firestore {
 
     match /courses/{courseId} {
 
-      allow get, list: if isApprovedAdmin()
+      allow get: if isApprovedAdmin()
         || isAssignedInstructor(courseId)
+        || (isApprovedStudent() && resource.data.status == 'published');
+
+      allow list: if isApprovedAdmin()
+        || (isApprovedInstructor() && resource.data.instructorId == request.auth.uid)
         || (
           isApprovedStudent()
           && resource.data.status == 'published'

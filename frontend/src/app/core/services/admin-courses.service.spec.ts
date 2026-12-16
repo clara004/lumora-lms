@@ -58,9 +58,30 @@ describe('AdminCoursesService', () => {
       expect.objectContaining({ path: 'courses/generated-course' }),
       expect.objectContaining({
         courseId: 'generated-course', title: 'Human Computer Interaction', code: 'CS-412',
-        status: 'draft', instructorIds: [], createdBy: 'admin-1', createdAt: 'server-time', updatedAt: 'server-time',
+        status: 'draft', instructorIds: [], instructorId: null, createdBy: 'admin-1', createdAt: 'server-time', updatedAt: 'server-time',
       }),
     );
+  });
+
+  it('accepts Firebase UIDs containing punctuation and writes the instructor query field', async () => {
+    await service.createCourse('admin-1', {
+      ...courseInput,
+      instructorIds: ['firebase.uid:teacher-42'],
+    });
+    expect(gateway.setDoc).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        instructorIds: ['firebase.uid:teacher-42'],
+        instructorId: 'firebase.uid:teacher-42',
+      }),
+    );
+  });
+
+  it('rejects multiple instructors with a specific validation message', async () => {
+    await expect(service.createCourse('admin-1', {
+      ...courseInput,
+      instructorIds: ['instructor-1', 'instructor-2'],
+    })).rejects.toThrow('Choose at most one instructor');
   });
 
   it('updates course fields without replacing instructor or historical nested records', async () => {

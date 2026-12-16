@@ -173,6 +173,7 @@ function validCourseData(courseId, overrides = {}) {
     status: 'draft',
     credits: 3,
     instructorIds: [],
+    instructorId: null,
     instructorName: '',
     category: 'Design & HCI',
     term: 'Fall 2026',
@@ -277,21 +278,24 @@ before(async () => {
       courseId: 'course-a',
       title: 'Published Course A',
       status: 'published',
-      instructorIds: ['instructor-1']
+      instructorIds: ['instructor-1'],
+      instructorId: 'instructor-1'
     });
 
     await setDoc(doc(db, 'courses/course-b'), {
       courseId: 'course-b',
       title: 'Published Course B',
       status: 'published',
-      instructorIds: ['instructor-2']
+      instructorIds: ['instructor-2'],
+      instructorId: 'instructor-2'
     });
 
     await setDoc(doc(db, 'courses/course-draft'), {
       courseId: 'course-draft',
       title: 'Draft Course',
       status: 'draft',
-      instructorIds: ['instructor-1']
+      instructorIds: ['instructor-1'],
+      instructorId: 'instructor-1'
     });
 
     await setDoc(doc(db, 'courses/course-admin-edit'), validCourseData('course-admin-edit', {
@@ -776,6 +780,21 @@ test('Approved students can query published courses', async () => {
   assert.equal(result.size, 4);
 });
 
+test('Approved instructors can query all courses assigned to them', async () => {
+  const db = authenticatedDb('instructor-1', 'instructor');
+  const assignedCoursesQuery = query(
+    collection(db, 'courses'),
+    where('instructorId', '==', 'instructor-1')
+  );
+
+  const result = await assertSucceeds(getDocs(assignedCoursesQuery));
+
+  assert.deepEqual(
+    result.docs.map((course) => course.id).sort(),
+    ['course-a', 'course-draft']
+  );
+});
+
 test('Students cannot read draft courses', async () => {
   const db = authenticatedDb('student-1', 'student');
 
@@ -816,14 +835,14 @@ test('Approved administrators can create courses with validated schema', async (
 test('Approved instructors can create draft or published courses owned by themselves', async () => {
   const db = authenticatedDb('instructor-1', 'instructor');
   const ownCourse = validCourseData('instructor-owned', {
-    createdBy: 'instructor-1', instructorIds: ['instructor-1'], status: 'draft'
+    createdBy: 'instructor-1', instructorIds: ['instructor-1'], instructorId: 'instructor-1', status: 'draft'
   });
   await assertSucceeds(setDoc(doc(db, 'courses/instructor-owned'), ownCourse));
   await assertDeniedCleanly(setDoc(doc(db, 'courses/instructor-assigned-someone-else'), validCourseData('instructor-assigned-someone-else', {
-    createdBy: 'instructor-1', instructorIds: ['instructor-2']
+    createdBy: 'instructor-1', instructorIds: ['instructor-2'], instructorId: 'instructor-2'
   })));
   await assertDeniedCleanly(setDoc(doc(db, 'courses/instructor-archived'), validCourseData('instructor-archived', {
-    createdBy: 'instructor-1', instructorIds: ['instructor-1'], status: 'archived'
+    createdBy: 'instructor-1', instructorIds: ['instructor-1'], instructorId: 'instructor-1', status: 'archived'
   })));
 });
 
@@ -831,14 +850,14 @@ test('Administrators can assign only approved instructor IDs to courses', async 
   const adminDb = authenticatedDb('admin-1', 'admin');
   const courseRef = doc(adminDb, 'courses/course-admin-edit');
   await assertSucceeds(updateDoc(courseRef, {
-    instructorIds: ['instructor-1'], updatedAt: serverTimestamp()
+    instructorIds: ['instructor-1'], instructorId: 'instructor-1', updatedAt: serverTimestamp()
   }));
   await assertDeniedCleanly(updateDoc(courseRef, {
-    instructorIds: ['student-1'], updatedAt: serverTimestamp()
+    instructorIds: ['student-1'], instructorId: 'student-1', updatedAt: serverTimestamp()
   }));
   const instructorDb = authenticatedDb('instructor-2', 'instructor');
   await assertDeniedCleanly(updateDoc(doc(instructorDb, 'courses/course-admin-edit'), {
-    instructorIds: ['instructor-2'], updatedAt: serverTimestamp()
+    instructorIds: ['instructor-2'], instructorId: 'instructor-2', updatedAt: serverTimestamp()
   }));
 });
 
