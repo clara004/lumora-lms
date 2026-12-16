@@ -33,10 +33,14 @@ describe('AdminUsersComponent', () => {
     suspendUser: ReturnType<typeof vi.fn>;
     restoreUser: ReturnType<typeof vi.fn>;
     promoteToInstructor: ReturnType<typeof vi.fn>;
+    deleteUser: ReturnType<typeof vi.fn>;
     listApprovedStudents: ReturnType<typeof vi.fn>;
     listAssignableCourses: ReturnType<typeof vi.fn>;
+    listPendingEnrollmentRequests: ReturnType<typeof vi.fn>;
     listCourseEnrollments: ReturnType<typeof vi.fn>;
     assignStudentToCourse: ReturnType<typeof vi.fn>;
+    approveEnrollmentRequest: ReturnType<typeof vi.fn>;
+    rejectEnrollmentRequest: ReturnType<typeof vi.fn>;
     mapError: ReturnType<typeof vi.fn>;
   };
 
@@ -83,10 +87,14 @@ describe('AdminUsersComponent', () => {
         studentNumber: 'LM-2026-00001',
         auditLogId: 'log-5',
       }),
+      deleteUser: vi.fn().mockResolvedValue(undefined),
       listApprovedStudents: vi.fn().mockResolvedValue([makeUser({ status: 'approved' })]),
-      listAssignableCourses: vi.fn().mockResolvedValue([{ id: 'course-1', title: 'HCI', code: 'CS-412' }]),
+      listAssignableCourses: vi.fn().mockResolvedValue([{ id: 'course-1', title: 'HCI', code: 'CS-412', capacity: 60 }]),
+      listPendingEnrollmentRequests: vi.fn().mockResolvedValue([]),
       listCourseEnrollments: vi.fn().mockResolvedValue([]),
       assignStudentToCourse: vi.fn().mockResolvedValue(undefined),
+      approveEnrollmentRequest: vi.fn().mockResolvedValue(undefined),
+      rejectEnrollmentRequest: vi.fn().mockResolvedValue(undefined),
       mapError: vi.fn().mockReturnValue('Admin operation failed.'),
     };
 
@@ -136,8 +144,7 @@ describe('AdminUsersComponent', () => {
     const fixture = TestBed.createComponent(AdminUsersComponent);
     await fixture.whenStable();
     const component = fixture.componentInstance;
-    component.selectedAssignmentStudentId.set('student-1');
-    component.selectedAssignmentCourseId.set('course-1');
+    component.assignmentForm.setValue({ studentId: 'student-1', courseId: 'course-1' });
 
     await component.assignSelectedStudent();
 
@@ -209,13 +216,13 @@ describe('AdminUsersComponent', () => {
 
     const component = fixture.componentInstance;
     component.openConfirmation('suspend', approvedStudent);
-    component.actionReason.set('  ');
+    component.confirmationForm.controls.reason.setValue('  ');
 
     await component.confirmAction();
     expect(component.reasonError()).toContain('at least 3 characters');
     expect(adminUsersServiceMock.suspendUser).not.toHaveBeenCalled();
 
-    component.actionReason.set('Academic misconduct review');
+    component.confirmationForm.controls.reason.setValue('Academic misconduct review');
     await component.confirmAction();
 
     expect(adminUsersServiceMock.suspendUser).toHaveBeenCalledWith(
@@ -243,6 +250,33 @@ describe('AdminUsersComponent', () => {
     const component = fixture.componentInstance;
     expect(component.canSuspend(selfAdmin)).toBe(false);
     expect(component.canPromote(selfAdmin)).toBe(false);
+    expect(component.canDelete(selfAdmin)).toBe(false);
     expect(component.canSuspend(otherAdmin)).toBe(false);
+    expect(component.canDelete(otherAdmin)).toBe(false);
+  });
+
+  it('approves pending enrollment requests and deletes non-admin user profiles', async () => {
+    const request = {
+      studentId: 'student-1',
+      courseId: 'course-1',
+      courseTitle: 'HCI',
+      courseCode: 'CS-412',
+      studentName: 'Jane Student',
+      studentEmail: 'student-1@example.com',
+      status: 'pending',
+      createdAt: null,
+    };
+    adminUsersServiceMock.listPendingEnrollmentRequests.mockResolvedValue([request]);
+
+    const fixture = TestBed.createComponent(AdminUsersComponent);
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+
+    await component.approveEnrollmentRequest(request);
+    expect(adminUsersServiceMock.approveEnrollmentRequest).toHaveBeenCalledWith('course-1', 'student-1');
+
+    component.openConfirmation('delete', makeUser());
+    await component.confirmAction();
+    expect(adminUsersServiceMock.deleteUser).toHaveBeenCalledWith('student-1');
   });
 });

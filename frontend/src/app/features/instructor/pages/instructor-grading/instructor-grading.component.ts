@@ -1,10 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 
 import { AuthService } from '../../../../core/services/auth.service';
 import { STUDENT_STORAGE } from '../../../../core/services/student-storage.service';
+import { FileSizePipe } from '../../../../shared/pipes/file-size.pipe';
+import { StatusLabelPipe } from '../../../../shared/pipes/status-label.pipe';
 import {
   GradingQueueRow,
   InstructorAssessment,
@@ -18,10 +20,11 @@ type QueueFilter = 'all' | 'awaiting' | 'graded' | 'late' | 'missing';
 @Component({
   selector: 'app-instructor-grading',
   standalone: true,
-  imports: [DatePipe, FormsModule],
+  imports: [DatePipe, FormsModule, ReactiveFormsModule, FileSizePipe, StatusLabelPipe],
   templateUrl: './instructor-grading.component.html',
 })
 export class InstructorGradingComponent implements OnInit {
+  private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly workspace = inject(InstructorWorkspaceService);
@@ -41,9 +44,12 @@ export class InstructorGradingComponent implements OnInit {
   readonly filter = signal<QueueFilter>('all');
   readonly search = signal('');
   readonly selectedRow = signal<GradingQueueRow | null>(null);
+  readonly scorePreview = signal<number>(0);
 
-  readonly scoreInput = signal<number>(0);
-  readonly feedbackInput = signal<string>('');
+  readonly gradeForm = this.fb.nonNullable.group({
+    score: [0, [Validators.required, Validators.min(0)]],
+    feedback: ['', [Validators.maxLength(5000)]],
+  });
 
   readonly selectedAssignment = computed(
     () => this.assignments().find((a) => a.id === this.selectedAssignmentId()) ?? null
@@ -80,7 +86,7 @@ export class InstructorGradingComponent implements OnInit {
   readonly livePercent = computed(() => {
     const max = this.selectedAssignment()?.maxPoints ?? this.selectedRow()?.maxPoints ?? 0;
     if (!max) return 0;
-    return Math.round((Number(this.scoreInput()) / max) * 100);
+    return Math.round((Number(this.scorePreview()) / max) * 100);
   });
 
   readonly liveLetter = computed(() => {
@@ -180,10 +186,18 @@ export class InstructorGradingComponent implements OnInit {
     this.selectedRow.set(row);
     this.notice.set(null);
     this.error.set(null);
+    const maxPoints = this.selectedAssignment()?.maxPoints ?? row?.maxPoints ?? 1000;
+    this.gradeForm.controls.score.setValidators([Validators.required, Validators.min(0), Validators.max(maxPoints)]);
+    this.gradeForm.controls.score.updateValueAndValidity();
     if (row) {
-      this.scoreInput.set(row.score ?? 0);
-      this.feedbackInput.set(row.feedback);
+      const score = row.score ?? 0;
+      this.scorePreview.set(score);
+      this.gradeForm.reset({ score, feedback: row.feedback });
     }
+  }
+
+  onScoreChange(): void {
+    this.scorePreview.set(Number(this.gradeForm.controls.score.value) || 0);
   }
 
   formatAssessmentAnswers(value: string): string {
@@ -197,8 +211,8 @@ export class InstructorGradingComponent implements OnInit {
   }
 
   insertSnippet(text: string): void {
-    const current = this.feedbackInput().trim();
-    this.feedbackInput.set(current ? `${current}\n${text}` : text);
+    const current = this.gradeForm.controls.feedback.value.trim();
+    this.gradeForm.controls.feedback.setValue(current ? `${current}\n${text}` : text);
   }
 
   async downloadAttachment(file: { storagePath: string; fileName: string }): Promise<void> {
@@ -211,10 +225,15 @@ export class InstructorGradingComponent implements OnInit {
     const assignment = this.selectedAssignment();
     const row = this.selectedRow();
     if (!uid || !assignment || !row) return;
+    if (this.gradeForm.invalid) {
+      this.gradeForm.markAllAsTouched();
+      return;
+    }
 
     this.saving.set(true);
     this.error.set(null);
     this.notice.set(null);
+    const { score, feedback } = this.gradeForm.getRawValue();
 
     try {
       await this.workspace.saveGrade(
@@ -223,15 +242,15 @@ export class InstructorGradingComponent implements OnInit {
         assignment.id,
         row.studentId,
         assignment.maxPoints,
-        Number(this.scoreInput()),
-        this.feedbackInput(),
+        Number(score),
+        feedback,
         publish,
         row.gradeCreatedAt,
         assignment.activityType
       );
       this.notice.set(
         publish
-          ? `Published grade (${this.scoreInput()}/${assignment.maxPoints}) for ${row.displayName}.`
+          ? `Published grade (${score}/${assignment.maxPoints}) for ${row.displayName}.`
           : `Saved draft evaluation for ${row.displayName}.`
       );
       await this.loadQueue(assignment.courseId, assignment);

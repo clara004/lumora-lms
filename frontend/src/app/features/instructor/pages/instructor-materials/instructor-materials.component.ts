@@ -1,10 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { AbstractControl, FormBuilder, FormsModule, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 
 import { AuthService } from '../../../../core/services/auth.service';
 import { STUDENT_STORAGE } from '../../../../core/services/student-storage.service';
+import { FileSizePipe } from '../../../../shared/pipes/file-size.pipe';
+import { StatusLabelPipe } from '../../../../shared/pipes/status-label.pipe';
 import {
   InstructorCourse,
   InstructorMaterial,
@@ -12,13 +14,25 @@ import {
   MaterialType,
 } from '../../../../core/services/instructor-workspace.service';
 
+function optionalHttpsValidator(control: AbstractControl): ValidationErrors | null {
+  const value = typeof control.value === 'string' ? control.value.trim() : '';
+  if (!value) return null;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' ? null : { httpsUrl: true };
+  } catch {
+    return { httpsUrl: true };
+  }
+}
+
 @Component({
   selector: 'app-instructor-materials',
   standalone: true,
-  imports: [DatePipe, FormsModule],
+  imports: [DatePipe, FormsModule, ReactiveFormsModule, FileSizePipe, StatusLabelPipe],
   templateUrl: './instructor-materials.component.html',
 })
 export class InstructorMaterialsComponent implements OnInit {
+  private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly workspace = inject(InstructorWorkspaceService);
@@ -38,13 +52,15 @@ export class InstructorMaterialsComponent implements OnInit {
 
   readonly modalOpen = signal(false);
   readonly editingId = signal<string | null>(null);
-  readonly formTitle = signal('');
-  readonly formType = signal<MaterialType>('lecture');
-  readonly formModule = signal('Module 1');
-  readonly formUrl = signal('');
-  readonly formDescription = signal('');
-  readonly formStatus = signal<'draft' | 'published'>('published');
   readonly selectedFile = signal<File | null>(null);
+  readonly materialForm = this.fb.nonNullable.group({
+    title: ['', [Validators.required, Validators.maxLength(150)]],
+    materialType: ['lecture' as MaterialType, [Validators.required]],
+    moduleTitle: ['Module 1', [Validators.maxLength(120)]],
+    resourceUrl: ['', [optionalHttpsValidator]],
+    description: ['', [Validators.maxLength(2000)]],
+    status: ['published' as 'draft' | 'published', [Validators.required]],
+  });
 
   readonly filteredMaterials = computed(() => {
     const q = this.search().trim().toLowerCase();
@@ -110,24 +126,28 @@ export class InstructorMaterialsComponent implements OnInit {
 
   openCreateModal(): void {
     this.editingId.set(null);
-    this.formTitle.set('');
-    this.formType.set('lecture');
-    this.formModule.set('Module 1');
-    this.formUrl.set('');
-    this.formDescription.set('');
-    this.formStatus.set('published');
+    this.materialForm.reset({
+      title: '',
+      materialType: 'lecture',
+      moduleTitle: 'Module 1',
+      resourceUrl: '',
+      description: '',
+      status: 'published',
+    });
     this.selectedFile.set(null);
     this.modalOpen.set(true);
   }
 
   openEditModal(item: InstructorMaterial): void {
     this.editingId.set(item.id);
-    this.formTitle.set(item.title);
-    this.formType.set(item.materialType);
-    this.formModule.set(item.moduleTitle);
-    this.formUrl.set(item.resourceUrl);
-    this.formDescription.set(item.description);
-    this.formStatus.set(item.status);
+    this.materialForm.reset({
+      title: item.title,
+      materialType: item.materialType,
+      moduleTitle: item.moduleTitle,
+      resourceUrl: item.resourceUrl,
+      description: item.description,
+      status: item.status,
+    });
     this.selectedFile.set(null);
     this.modalOpen.set(true);
   }
@@ -136,22 +156,27 @@ export class InstructorMaterialsComponent implements OnInit {
     const uid = this.auth.currentUser?.uid;
     const courseId = this.selectedCourseId();
     if (!uid || !courseId) return;
+    if (this.materialForm.invalid || !this.materialForm.controls.title.value.trim()) {
+      this.materialForm.markAllAsTouched();
+      return;
+    }
 
     this.saving.set(true);
     this.error.set(null);
     this.notice.set(null);
+    const val = this.materialForm.getRawValue();
 
     try {
       const materialId = await this.workspace.saveMaterial(
         uid,
         courseId,
         {
-          title: this.formTitle(),
-          materialType: this.formType(),
-          moduleTitle: this.formModule(),
-          resourceUrl: this.formUrl(),
-          description: this.formDescription(),
-          status: this.formStatus(),
+          title: val.title,
+          materialType: val.materialType,
+          moduleTitle: val.moduleTitle,
+          resourceUrl: val.resourceUrl,
+          description: val.description,
+          status: val.status,
         },
         this.editingId() ?? undefined
       );

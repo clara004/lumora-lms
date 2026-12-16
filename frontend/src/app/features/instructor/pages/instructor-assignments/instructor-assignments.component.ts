@@ -1,9 +1,11 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { AuthService } from '../../../../core/services/auth.service';
+import { DeadlineHighlightDirective } from '../../../../shared/directives/deadline-highlight.directive';
+import { StatusLabelPipe } from '../../../../shared/pipes/status-label.pipe';
 import {
   AssessmentQuestion,
   AssessmentType,
@@ -17,10 +19,11 @@ import {
 @Component({
   selector: 'app-instructor-assignments',
   standalone: true,
-  imports: [DatePipe, FormsModule, RouterLink],
+  imports: [DatePipe, FormsModule, ReactiveFormsModule, RouterLink, DeadlineHighlightDirective, StatusLabelPipe],
   templateUrl: './instructor-assignments.component.html',
 })
 export class InstructorAssignmentsComponent implements OnInit {
+  private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly workspace = inject(InstructorWorkspaceService);
@@ -41,25 +44,29 @@ export class InstructorAssignmentsComponent implements OnInit {
   // Assignment Modal
   readonly assignModalOpen = signal(false);
   readonly editingAssignId = signal<string | null>(null);
-  readonly aTitle = signal('');
-  readonly aDescription = signal('');
-  readonly aMaxPoints = signal(20);
-  readonly aWeight = signal(15);
-  readonly aDueDate = signal('');
-  readonly aStatus = signal<AssignmentStatus>('published');
-  readonly aLatePolicy = signal('10% deduction per 24h past deadline');
-  readonly aRubricText = signal('');
+  readonly assignmentForm = this.fb.nonNullable.group({
+    title: ['', [Validators.required, Validators.maxLength(150)]],
+    description: ['', [Validators.maxLength(5000)]],
+    maxPoints: [20, [Validators.required, Validators.min(1), Validators.max(1000)]],
+    weightPercent: [15, [Validators.required, Validators.min(0), Validators.max(100)]],
+    dueDateIso: ['', [Validators.required]],
+    status: ['published' as AssignmentStatus, [Validators.required]],
+    latePolicy: ['10% deduction per 24h past deadline', [Validators.maxLength(500)]],
+    rubricText: ['', [Validators.maxLength(3000)]],
+  });
 
   // Assessment (Quiz / Exam) Modal
   readonly assessModalOpen = signal(false);
   readonly editingAssessId = signal<string | null>(null);
-  readonly qTitle = signal('');
-  readonly qType = signal<AssessmentType>('quiz');
-  readonly qDuration = signal(30);
-  readonly qMaxPoints = signal(20);
-  readonly qDueDate = signal('');
-  readonly qStatus = signal<AssignmentStatus>('published');
-  readonly qDescription = signal('');
+  readonly assessmentForm = this.fb.nonNullable.group({
+    title: ['', [Validators.required, Validators.maxLength(150)]],
+    assessmentType: ['quiz' as AssessmentType, [Validators.required]],
+    durationMinutes: [30, [Validators.required, Validators.min(1), Validators.max(300)]],
+    maxPoints: [20, [Validators.required, Validators.min(1), Validators.max(1000)]],
+    dueDateIso: ['', [Validators.required]],
+    status: ['published' as AssignmentStatus, [Validators.required]],
+    description: ['', [Validators.maxLength(5000)]],
+  });
   readonly qQuestions = signal<AssessmentQuestion[]>([]);
 
   readonly filteredAssignments = computed(() => {
@@ -151,27 +158,33 @@ export class InstructorAssignmentsComponent implements OnInit {
 
   openCreateAssignment(): void {
     this.editingAssignId.set(null);
-    this.aTitle.set('');
-    this.aDescription.set('');
-    this.aMaxPoints.set(20);
-    this.aWeight.set(15);
-    this.aDueDate.set(this.defaultFutureIso(7));
-    this.aStatus.set('published');
-    this.aLatePolicy.set('10% deduction per 24h past deadline');
-    this.aRubricText.set('Clarity & Completeness (50%)\nTechnical Accuracy (50%)');
+    this.assignmentForm.controls.maxPoints.enable();
+    this.assignmentForm.reset({
+      title: '',
+      description: '',
+      maxPoints: 20,
+      weightPercent: 15,
+      dueDateIso: this.defaultFutureIso(7),
+      status: 'published',
+      latePolicy: '10% deduction per 24h past deadline',
+      rubricText: 'Clarity & Completeness (50%)\nTechnical Accuracy (50%)',
+    });
     this.assignModalOpen.set(true);
   }
 
   openEditAssignment(item: InstructorAssignment): void {
     this.editingAssignId.set(item.id);
-    this.aTitle.set(item.title);
-    this.aDescription.set(item.description);
-    this.aMaxPoints.set(item.maxPoints);
-    this.aWeight.set(item.weightPercent);
-    this.aDueDate.set(item.dueAt ? this.toDatetimeLocal(item.dueAt.toDate()) : this.defaultFutureIso(7));
-    this.aStatus.set(item.status);
-    this.aLatePolicy.set(item.latePolicy);
-    this.aRubricText.set(item.rubric.join('\n'));
+    this.assignmentForm.controls.maxPoints.disable();
+    this.assignmentForm.reset({
+      title: item.title,
+      description: item.description,
+      maxPoints: item.maxPoints,
+      weightPercent: item.weightPercent,
+      dueDateIso: item.dueAt ? this.toDatetimeLocal(item.dueAt.toDate()) : this.defaultFutureIso(7),
+      status: item.status,
+      latePolicy: item.latePolicy,
+      rubricText: item.rubric.join('\n'),
+    });
     this.assignModalOpen.set(true);
   }
 
@@ -179,25 +192,30 @@ export class InstructorAssignmentsComponent implements OnInit {
     const uid = this.auth.currentUser?.uid;
     const courseId = this.selectedCourseId();
     if (!uid || !courseId) return;
+    if (this.assignmentForm.invalid || !this.assignmentForm.controls.title.value.trim()) {
+      this.assignmentForm.markAllAsTouched();
+      return;
+    }
 
     this.saving.set(true);
     this.error.set(null);
     this.notice.set(null);
+    const val = this.assignmentForm.getRawValue();
 
     try {
       await this.workspace.saveAssignment(
         uid,
         courseId,
         {
-          title: this.aTitle(),
-          description: this.aDescription(),
-          maxPoints: Number(this.aMaxPoints()),
-          dueDateIso: this.aDueDate(),
-          status: this.aStatus(),
+          title: val.title,
+          description: val.description,
+          maxPoints: Number(val.maxPoints),
+          dueDateIso: val.dueDateIso,
+          status: val.status,
           assessmentType: 'assignment',
-          weightPercent: Number(this.aWeight()),
-          latePolicy: this.aLatePolicy(),
-          rubric: this.aRubricText().split('\n').map((r) => r.trim()).filter(Boolean),
+          weightPercent: Number(val.weightPercent),
+          latePolicy: val.latePolicy,
+          rubric: val.rubricText.split('\n').map((r) => r.trim()).filter(Boolean),
         },
         this.editingAssignId() ?? undefined
       );
@@ -240,13 +258,16 @@ export class InstructorAssignmentsComponent implements OnInit {
 
   openCreateAssessment(): void {
     this.editingAssessId.set(null);
-    this.qTitle.set('');
-    this.qType.set('quiz');
-    this.qDuration.set(30);
-    this.qMaxPoints.set(20);
-    this.qDueDate.set(this.defaultFutureIso(7));
-    this.qStatus.set('published');
-    this.qDescription.set('');
+    this.assessmentForm.controls.maxPoints.enable();
+    this.assessmentForm.reset({
+      title: '',
+      assessmentType: 'quiz',
+      durationMinutes: 30,
+      maxPoints: 20,
+      dueDateIso: this.defaultFutureIso(7),
+      status: 'published',
+      description: '',
+    });
     this.qQuestions.set([
       {
         id: `q-${Date.now()}`,
@@ -262,13 +283,16 @@ export class InstructorAssignmentsComponent implements OnInit {
 
   openEditAssessment(item: InstructorAssessment): void {
     this.editingAssessId.set(item.id);
-    this.qTitle.set(item.title);
-    this.qType.set(item.assessmentType);
-    this.qDuration.set(item.durationMinutes);
-    this.qMaxPoints.set(item.maxPoints);
-    this.qDueDate.set(item.dueAt ? this.toDatetimeLocal(item.dueAt.toDate()) : this.defaultFutureIso(7));
-    this.qStatus.set(item.status);
-    this.qDescription.set(item.description);
+    this.assessmentForm.controls.maxPoints.disable();
+    this.assessmentForm.reset({
+      title: item.title,
+      assessmentType: item.assessmentType,
+      durationMinutes: item.durationMinutes,
+      maxPoints: item.maxPoints,
+      dueDateIso: item.dueAt ? this.toDatetimeLocal(item.dueAt.toDate()) : this.defaultFutureIso(7),
+      status: item.status,
+      description: item.description,
+    });
     this.qQuestions.set(item.questions.map((q) => ({ ...q, options: [...q.options] })));
     this.assessModalOpen.set(true);
   }
@@ -300,23 +324,28 @@ export class InstructorAssignmentsComponent implements OnInit {
     const uid = this.auth.currentUser?.uid;
     const courseId = this.selectedCourseId();
     if (!uid || !courseId) return;
+    if (this.assessmentForm.invalid || !this.assessmentForm.controls.title.value.trim()) {
+      this.assessmentForm.markAllAsTouched();
+      return;
+    }
 
     this.saving.set(true);
     this.error.set(null);
     this.notice.set(null);
+    const val = this.assessmentForm.getRawValue();
 
     try {
       await this.workspace.saveAssessment(
         uid,
         courseId,
         {
-          title: this.qTitle(),
-          description: this.qDescription(),
-          assessmentType: this.qType(),
-          durationMinutes: Number(this.qDuration()),
-          maxPoints: Number(this.qMaxPoints()),
-          dueDateIso: this.qDueDate(),
-          status: this.qStatus(),
+          title: val.title,
+          description: val.description,
+          assessmentType: val.assessmentType,
+          durationMinutes: Number(val.durationMinutes),
+          maxPoints: Number(val.maxPoints),
+          dueDateIso: val.dueDateIso,
+          status: val.status,
           questions: this.qQuestions().filter((q) => q.prompt.trim().length > 0),
         },
         this.editingAssessId() ?? undefined

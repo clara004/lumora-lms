@@ -4,6 +4,7 @@ import {
   QueryConstraint,
   Timestamp,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -43,6 +44,18 @@ export interface AssignableCourse {
   id: string;
   title: string;
   code: string;
+  capacity: number | null;
+}
+
+export interface CourseEnrollmentRequest {
+  studentId: string;
+  courseId: string;
+  courseTitle: string;
+  courseCode: string;
+  studentName: string;
+  studentEmail: string;
+  status: string;
+  createdAt: Timestamp | null;
 }
 
 export interface CourseEnrollment {
@@ -94,11 +107,46 @@ export class AdminUsersService {
       collection(this.firestore, 'courses'),
       where('status', '==', 'published'),
     ));
-    return snapshot.docs.map((course) => ({
-      id: course.id,
-      title: typeof course.data()['title'] === 'string' ? course.data()['title'] as string : course.id,
-      code: typeof course.data()['code'] === 'string' ? course.data()['code'] as string : course.id,
-    })).sort((left, right) => left.title.localeCompare(right.title));
+    return snapshot.docs.map((course) => {
+      const data = course.data();
+      return {
+        id: course.id,
+        title: typeof data['title'] === 'string' ? data['title'] as string : course.id,
+        code: typeof data['code'] === 'string' ? data['code'] as string : course.id,
+        capacity: typeof data['capacity'] === 'number' && Number.isFinite(data['capacity']) ? data['capacity'] as number : null,
+      };
+    }).sort((left, right) => left.title.localeCompare(right.title));
+  }
+
+  async listPendingEnrollmentRequests(courses?: AssignableCourse[]): Promise<CourseEnrollmentRequest[]> {
+    const publishedCourses = courses ?? await this.listAssignableCourses();
+    const batches = await Promise.all(
+      publishedCourses.map(async (course) => {
+        const snap = await getDocs(query(
+          collection(this.firestore, 'courses', course.id, 'enrollmentRequests'),
+          where('status', '==', 'pending'),
+        ));
+        return Promise.all(
+          snap.docs.map(async (requestDoc) => {
+            const data = requestDoc.data();
+            const studentId = typeof data['studentId'] === 'string' ? data['studentId'] : requestDoc.id;
+            const studentSnap = await getDoc(doc(this.firestore, 'users', studentId));
+            const studentData = studentSnap.exists() ? studentSnap.data() : {};
+            return {
+              studentId,
+              courseId: course.id,
+              courseTitle: course.title,
+              courseCode: course.code,
+              studentName: typeof studentData['displayName'] === 'string' ? studentData['displayName'] : studentId,
+              studentEmail: typeof studentData['email'] === 'string' ? studentData['email'] : '',
+              status: typeof data['status'] === 'string' ? data['status'] : 'pending',
+              createdAt: data['createdAt'] instanceof Timestamp ? data['createdAt'] : null,
+            } satisfies CourseEnrollmentRequest;
+          })
+        );
+      })
+    );
+    return batches.flat();
   }
 
   async listCourseEnrollments(courseId: string): Promise<CourseEnrollment[]> {
@@ -129,6 +177,11 @@ export class AdminUsersService {
     const studentRef = doc(this.firestore, 'users', studentId);
     const courseRef = doc(this.firestore, 'courses', courseId);
     const enrollmentRef = doc(this.firestore, 'courses', courseId, 'enrollments', studentId);
+    const activeEnrollmentsSnap = await getDocs(query(
+      collection(this.firestore, 'courses', courseId, 'enrollments'),
+      where('status', '==', 'active'),
+    ));
+    const activeCount = activeEnrollmentsSnap?.docs?.length ?? 0;
 
     await runTransaction(this.firestore, async (transaction) => {
       const [studentSnapshot, courseSnapshot, enrollmentSnapshot] = await Promise.all([
@@ -144,6 +197,10 @@ export class AdminUsersService {
       }
       if (enrollmentSnapshot.exists() && enrollmentSnapshot.data()['status'] === 'active') {
         throw new Error('This student is already assigned to the selected course.');
+      }
+      const capacity = courseSnapshot.data()['capacity'];
+      if (typeof capacity === 'number' && Number.isFinite(capacity) && capacity > 0 && activeCount >= capacity) {
+        throw new Error('This course has reached its seat capacity.');
       }
 
       const now = serverTimestamp();
@@ -174,6 +231,34 @@ export class AdminUsersService {
           updatedAt: now,
         });
       }
+    });
+  }
+
+  async approveEnrollmentRequest(courseId: string, studentId: string): Promise<void> {
+    const adminUid = this.auth.currentUser?.uid;
+    if (!adminUid) throw new Error('Your session has expired. Please sign in again.');
+    await this.assignStudentToCourse(studentId, courseId);
+    const requestRef = doc(this.firestore, 'courses', courseId, 'enrollmentRequests', studentId);
+    await updateDoc(requestRef, {
+      status: 'approved',
+      reviewedBy: adminUid,
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  async rejectEnrollmentRequest(courseId: string, studentId: string, reason?: string): Promise<void> {
+    const adminUid = this.auth.currentUser?.uid;
+    if (!adminUid) throw new Error('Your session has expired. Please sign in again.');
+    this.validateDocumentId(courseId, 'Course');
+    this.validateDocumentId(studentId, 'Student');
+    const requestRef = doc(this.firestore, 'courses', courseId, 'enrollmentRequests', studentId);
+    await updateDoc(requestRef, {
+      status: 'rejected',
+      reviewedBy: adminUid,
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      ...(reason?.trim() ? { rejectionReason: reason.trim().slice(0, 500) } : {}),
     });
   }
 
@@ -250,43 +335,132 @@ export class AdminUsersService {
     };
   }
 
-  suspendUser(
+  async suspendUser(
     targetUid: string,
     reason: string
   ): Promise<AdminUserMutationResult> {
-    return this.invokeCallable<
-      { targetUid: string; reason: string },
-      AdminUserMutationResult
-    >('suspendUser', {
-      targetUid,
-      reason: reason.trim(),
+    if (this.customGateway) {
+      return this.invokeCallable<{ targetUid: string; reason: string }, AdminUserMutationResult>('suspendUser', {
+        targetUid,
+        reason: reason.trim(),
+      });
+    }
+    const adminUid = this.auth.currentUser?.uid;
+    if (!adminUid) throw new Error('Your session has expired. Please sign in again.');
+    if (adminUid === targetUid) throw new Error('You cannot suspend your own account.');
+    const trimmedReason = reason.trim();
+    if (trimmedReason.length < 3 || trimmedReason.length > 500) {
+      throw new Error('Suspension reason must be between 3 and 500 characters.');
+    }
+    const userRef = doc(this.firestore, 'users', targetUid);
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) throw new Error('User profile not found.');
+    const role = isUserRole(snap.data()['role']) ? snap.data()['role'] as UserRole : 'student';
+    if (role === 'admin' || snap.data()['status'] !== 'approved') {
+      throw new Error('Only approved non-admin accounts can be suspended.');
+    }
+    await updateDoc(userRef, {
+      status: 'suspended',
+      suspensionReason: trimmedReason,
+      suspendedAt: serverTimestamp(),
+      suspendedBy: adminUid,
+      updatedAt: serverTimestamp(),
     });
+    return {
+      ok: true,
+      uid: targetUid,
+      role,
+      status: 'suspended',
+      studentNumber: typeof snap.data()['studentNumber'] === 'string' ? snap.data()['studentNumber'] : null,
+      auditLogId: '',
+    };
   }
 
-  restoreUser(
+  async restoreUser(
     targetUid: string,
     reason?: string
   ): Promise<AdminUserMutationResult> {
-    return this.invokeCallable<
-      { targetUid: string; reason?: string },
-      AdminUserMutationResult
-    >('restoreUser', {
-      targetUid,
-      ...(reason?.trim() ? { reason: reason.trim() } : {}),
+    if (this.customGateway) {
+      return this.invokeCallable<{ targetUid: string; reason?: string }, AdminUserMutationResult>('restoreUser', {
+        targetUid,
+        ...(reason?.trim() ? { reason: reason.trim() } : {}),
+      });
+    }
+    const adminUid = this.auth.currentUser?.uid;
+    if (!adminUid) throw new Error('Your session has expired. Please sign in again.');
+    const userRef = doc(this.firestore, 'users', targetUid);
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) throw new Error('User profile not found.');
+    const role = isUserRole(snap.data()['role']) ? snap.data()['role'] as UserRole : 'student';
+    if (role === 'admin' || snap.data()['status'] !== 'suspended') {
+      throw new Error('Only suspended non-admin accounts can be restored.');
+    }
+    const trimmedReason = reason?.trim();
+    await updateDoc(userRef, {
+      status: 'approved',
+      restoredAt: serverTimestamp(),
+      restoredBy: adminUid,
+      updatedAt: serverTimestamp(),
+      ...(trimmedReason ? { restorationReason: trimmedReason.slice(0, 500) } : {}),
     });
+    return {
+      ok: true,
+      uid: targetUid,
+      role,
+      status: 'approved',
+      studentNumber: typeof snap.data()['studentNumber'] === 'string' ? snap.data()['studentNumber'] : null,
+      auditLogId: '',
+    };
   }
 
-  promoteToInstructor(
+  async promoteToInstructor(
     targetUid: string,
     reason?: string
   ): Promise<AdminUserMutationResult> {
-    return this.invokeCallable<
-      { targetUid: string; reason?: string },
-      AdminUserMutationResult
-    >('promoteToInstructor', {
-      targetUid,
-      ...(reason?.trim() ? { reason: reason.trim() } : {}),
+    if (this.customGateway) {
+      return this.invokeCallable<{ targetUid: string; reason?: string }, AdminUserMutationResult>('promoteToInstructor', {
+        targetUid,
+        ...(reason?.trim() ? { reason: reason.trim() } : {}),
+      });
+    }
+    const adminUid = this.auth.currentUser?.uid;
+    if (!adminUid) throw new Error('Your session has expired. Please sign in again.');
+    const userRef = doc(this.firestore, 'users', targetUid);
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) throw new Error('User profile not found.');
+    if (snap.data()['role'] !== 'student' || snap.data()['status'] !== 'approved') {
+      throw new Error('Only approved student accounts can be promoted to Instructor.');
+    }
+    const trimmedReason = reason?.trim();
+    await updateDoc(userRef, {
+      role: 'instructor',
+      promotedAt: serverTimestamp(),
+      promotedBy: adminUid,
+      updatedAt: serverTimestamp(),
+      ...(trimmedReason ? { promotionReason: trimmedReason.slice(0, 500) } : {}),
     });
+    return {
+      ok: true,
+      uid: targetUid,
+      role: 'instructor',
+      status: 'approved',
+      studentNumber: typeof snap.data()['studentNumber'] === 'string' ? snap.data()['studentNumber'] : null,
+      auditLogId: '',
+    };
+  }
+
+  async deleteUser(targetUid: string): Promise<void> {
+    const adminUid = this.auth.currentUser?.uid;
+    if (!adminUid) throw new Error('Your session has expired. Please sign in again.');
+    if (adminUid === targetUid) throw new Error('You cannot delete your own administrator account.');
+    this.validateDocumentId(targetUid, 'User');
+    const userRef = doc(this.firestore, 'users', targetUid);
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) throw new Error('User profile not found.');
+    if (snap.data()['role'] === 'admin') {
+      throw new Error('Administrator accounts cannot be deleted here.');
+    }
+    await deleteDoc(userRef);
   }
 
   mapError(error: unknown): string {

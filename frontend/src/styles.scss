@@ -453,3 +453,13 @@ img {
     text-align: left;
   }
 }
+
+.deadline--overdue {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+.deadline--soon {
+  color: var(--color-warning);
+  font-weight: 600;
+}

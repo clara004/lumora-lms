@@ -843,9 +843,54 @@ service cloud.firestore {
             !('rejectionReason' in request.resource.data)
             || request.resource.data.rejectionReason is string
           )
+        ) || (
+          isApprovedAdmin()
+          && request.auth.uid != uid
+          && resource.data.role != 'admin'
+          && resource.data.status == 'approved'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'suspensionReason', 'suspendedAt', 'suspendedBy', 'updatedAt'
+          ])
+          && request.resource.data.status == 'suspended'
+          && validNonEmptyString(request.resource.data.suspensionReason, 500)
+          && request.resource.data.suspendedAt == request.time
+          && request.resource.data.suspendedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+        ) || (
+          isApprovedAdmin()
+          && request.auth.uid != uid
+          && resource.data.role != 'admin'
+          && resource.data.status == 'suspended'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'restoredAt', 'restoredBy', 'restorationReason', 'updatedAt'
+          ])
+          && request.resource.data.status == 'approved'
+          && request.resource.data.restoredAt == request.time
+          && request.resource.data.restoredBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && (!('restorationReason' in request.resource.data)
+            || (request.resource.data.restorationReason is string
+              && request.resource.data.restorationReason.size() <= 500))
+        ) || (
+          isApprovedAdmin()
+          && request.auth.uid != uid
+          && resource.data.role == 'student'
+          && resource.data.status == 'approved'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'role', 'promotedAt', 'promotedBy', 'promotionReason', 'updatedAt'
+          ])
+          && request.resource.data.role == 'instructor'
+          && request.resource.data.promotedAt == request.time
+          && request.resource.data.promotedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && (!('promotionReason' in request.resource.data)
+            || (request.resource.data.promotionReason is string
+              && request.resource.data.promotionReason.size() <= 500))
         );
 
-      allow delete: if false;
+      allow delete: if isApprovedAdmin()
+        && request.auth.uid != uid
+        && resource.data.role != 'admin';
     }
 
     match /instructorPreferences/{uid} {
@@ -1110,18 +1155,35 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time;
 
-        allow update: if isApprovedStudent()
-          && request.auth.uid == studentId
-          && resource.data.studentId == studentId
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
-          && (
-            (resource.data.status == 'pending' && request.resource.data.status == 'cancelled')
-            || (resource.data.status == 'cancelled'
-              && request.resource.data.status == 'pending'
-              && !exists(enrollmentPath(courseId, studentId))
-              && get(coursePath(courseId)).data.status == 'published')
-          )
-          && request.resource.data.updatedAt == request.time;
+        allow update: if (
+            isApprovedStudent()
+            && request.auth.uid == studentId
+            && resource.data.studentId == studentId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && (
+              (resource.data.status == 'pending' && request.resource.data.status == 'cancelled')
+              || (resource.data.status == 'cancelled'
+                && request.resource.data.status == 'pending'
+                && !exists(enrollmentPath(courseId, studentId))
+                && get(coursePath(courseId)).data.status == 'published')
+            )
+            && request.resource.data.updatedAt == request.time
+          ) || (
+            isApprovedAdmin()
+            && resource.data.studentId == studentId
+            && resource.data.courseId == courseId
+            && resource.data.status == 'pending'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status', 'reviewedBy', 'reviewedAt', 'rejectionReason', 'updatedAt'
+            ])
+            && request.resource.data.status in ['approved', 'rejected']
+            && request.resource.data.reviewedBy == request.auth.uid
+            && request.resource.data.reviewedAt == request.time
+            && request.resource.data.updatedAt == request.time
+            && (!('rejectionReason' in request.resource.data)
+              || (request.resource.data.rejectionReason is string
+                && request.resource.data.rejectionReason.size() <= 500))
+          );
         allow delete: if false;
       }
 

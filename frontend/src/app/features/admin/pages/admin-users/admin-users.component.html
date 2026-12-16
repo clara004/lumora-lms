@@ -113,8 +113,8 @@
 }
 
 <app-surface-card
-  title="Course Assignments"
-  subtitle="Assign approved students to published courses and review each course roster. Active enrollment grants access to published course materials."
+  title="Course Assignments & Enrollment Requests"
+  subtitle="Assign approved students to published courses, review pending enrollment requests, and inspect each course roster."
 >
   @if (assignmentSuccess(); as message) {
     <div class="alert alert-success" role="status">{{ message }}</div>
@@ -123,51 +123,110 @@
     <div class="alert alert-error" role="alert">{{ error }}</div>
   }
 
-  <div class="filters-grid">
+  <form class="filters-grid" [formGroup]="assignmentForm" (ngSubmit)="assignSelectedStudent()" novalidate>
     <div class="form-field">
       <label class="form-label" for="assignment-student">Approved student</label>
       <select
         id="assignment-student"
         class="form-input"
-        [ngModel]="selectedAssignmentStudentId()"
-        (ngModelChange)="selectedAssignmentStudentId.set($event)"
-        [disabled]="assignmentLoading() || assignableStudents().length === 0"
+        formControlName="studentId"
+        [attr.disabled]="(assignmentLoading() || assignableStudents().length === 0) ? '' : null"
       >
         <option value="">Select a student</option>
         @for (student of assignableStudents(); track student.uid) {
           <option [value]="student.uid">{{ student.displayName }} — {{ student.email }}</option>
         }
       </select>
+      @if (assignmentForm.controls.studentId.touched && assignmentForm.controls.studentId.invalid) {
+        <small class="field-error">Choose a student to assign.</small>
+      }
     </div>
 
     <div class="form-field">
-      <label class="form-label" for="assignment-course">Published course</label>
+      <label class="form-label" for="assignment-course">
+        Published course
+        @if (selectedAssignmentCourse(); as activeCourse) {
+          @if (activeCourse.capacity !== null) {
+            <span>({{ activeEnrollmentCount() }} / {{ activeCourse.capacity }} seats)</span>
+          }
+        }
+      </label>
       <select
         id="assignment-course"
         class="form-input"
-        [ngModel]="selectedAssignmentCourseId()"
-        (ngModelChange)="onAssignmentCourseChange($event)"
-        [disabled]="assignmentLoading() || assignableCourses().length === 0"
+        formControlName="courseId"
+        (change)="onAssignmentCourseChange(assignmentForm.controls.courseId.value)"
+        [attr.disabled]="(assignmentLoading() || assignableCourses().length === 0) ? '' : null"
       >
         <option value="">Select a course</option>
         @for (course of assignableCourses(); track course.id) {
           <option [value]="course.id">{{ course.code }} — {{ course.title }}</option>
         }
       </select>
+      @if (assignmentForm.controls.courseId.touched && assignmentForm.controls.courseId.invalid) {
+        <small class="field-error">Choose a course.</small>
+      }
     </div>
 
     <div class="form-field">
       <span class="form-label" aria-hidden="true">&nbsp;</span>
       <button
-        type="button"
+        type="submit"
         class="btn btn-primary btn-sm"
-        (click)="assignSelectedStudent()"
-        [disabled]="assignmentSaving() || assignmentLoading() || !selectedAssignmentStudentId() || !selectedAssignmentCourseId()"
+        [disabled]="assignmentSaving() || assignmentLoading() || assignmentForm.invalid"
       >
         @if (assignmentSaving()) { Assigning... } @else { Assign Student }
       </button>
     </div>
-  </div>
+  </form>
+
+  @if (pendingEnrollmentRequests().length > 0) {
+    <div class="table-wrapper" style="margin-top: 16px;">
+      <h3 style="margin: 0 0 8px; font-size: 14px;">Pending Enrollment Requests ({{ pendingEnrollmentRequests().length }})</h3>
+      <table class="users-table">
+        <thead>
+          <tr>
+            <th>Student</th>
+            <th>Course</th>
+            <th>Requested</th>
+            <th>Decision</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (req of pendingEnrollmentRequests(); track req.courseId + req.studentId) {
+            <tr>
+              <td data-label="Student">
+                <div class="user-cell">
+                  <span class="user-cell__name">{{ req.studentName }}</span>
+                  <span class="user-cell__email">{{ req.studentEmail || req.studentId }}</span>
+                </div>
+              </td>
+              <td data-label="Course">{{ req.courseCode }} — {{ req.courseTitle }}</td>
+              <td data-label="Requested">{{ req.createdAt ? (req.createdAt.toDate() | date: 'mediumDate') : '—' }}</td>
+              <td data-label="Decision" class="users-table__actions-col">
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  (click)="approveEnrollmentRequest(req)"
+                  [disabled]="assignmentSaving()"
+                >
+                  Approve &amp; Enroll
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-danger-outline btn-sm"
+                  (click)="rejectEnrollmentRequest(req)"
+                  [disabled]="assignmentSaving()"
+                >
+                  Reject
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
 
   <div class="table-wrapper">
     <table class="users-table">
@@ -196,7 +255,7 @@
             <td colspan="4" class="empty-detail">
               @if (assignmentLoading()) {
                 Loading course enrollments...
-              } @else if (!selectedAssignmentCourseId()) {
+              } @else if (!assignmentForm.controls.courseId.value) {
                 Select a published course to view its enrollments.
               } @else {
                 No enrollment records exist for this course yet.
@@ -263,7 +322,7 @@
                     [class.status-badge--rejected]="user.status === 'rejected'"
                     [class.status-badge--suspended]="user.status === 'suspended'"
                   >
-                    {{ user.status }}
+                    {{ user.status | statusLabel }}
                   </span>
                 </td>
                 <td data-label="Student #">
@@ -362,8 +421,8 @@
             }
           }
 
-          @if (confirm.type !== 'approve') {
-            <div class="form-field confirm-panel__field">
+          @if (confirm.type !== 'approve' && confirm.type !== 'delete') {
+            <div class="form-field confirm-panel__field" [formGroup]="confirmationForm">
               <label class="form-label" for="action-reason">
                 Reason {{ confirm.reasonRequired ? '(required)' : '(optional)' }}
               </label>
@@ -375,10 +434,10 @@
                 [placeholder]="
                   confirm.reasonRequired
                     ? 'Explain why this account is being suspended...'
-                    : 'Optional note for the audit log...'
+                    : 'Optional note for the record...'
                 "
-                [ngModel]="actionReason()"
-                (ngModelChange)="actionReason.set($event); reasonError.set(null)"
+                formControlName="reason"
+                (input)="reasonError.set(null)"
               ></textarea>
               @if (reasonError(); as rErr) {
                 <span class="field-error">{{ rErr }}</span>
@@ -461,6 +520,16 @@
               (click)="openConfirmation('restore', user)"
             >
               Restore Approved Account
+            </button>
+          }
+
+          @if (canDelete(user)) {
+            <button
+              type="button"
+              class="btn btn-danger-outline btn-full"
+              (click)="openConfirmation('delete', user)"
+            >
+              Delete User Profile
             </button>
           }
 

@@ -3,11 +3,14 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../../../../core/services/auth.service';
 import { StudentAssignment, StudentCourse, StudentLearningService } from '../../../../core/services/student-learning.service';
 import { STUDENT_STORAGE } from '../../../../core/services/student-storage.service';
+import { DeadlineHighlightDirective } from '../../../../shared/directives/deadline-highlight.directive';
+import { FileSizePipe } from '../../../../shared/pipes/file-size.pipe';
+import { StatusLabelPipe } from '../../../../shared/pipes/status-label.pipe';
 
 type AssignmentFilter = 'All' | 'Upcoming' | 'Submitted' | 'Overdue' | 'Graded';
 interface SubmissionFile { fileId: string; fileName: string; storagePath: string; contentType: string; sizeBytes: number; }
 
-@Component({ selector:'app-student-assignments', standalone:true, imports:[DatePipe], templateUrl:'./student-assignments.component.html', styleUrl:'./student-assignments.component.scss' })
+@Component({ selector:'app-student-assignments', standalone:true, imports:[DatePipe, DeadlineHighlightDirective, FileSizePipe, StatusLabelPipe], templateUrl:'./student-assignments.component.html', styleUrl:'./student-assignments.component.scss' })
 export class StudentAssignmentsComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly learning = inject(StudentLearningService);

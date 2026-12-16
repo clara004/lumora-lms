@@ -1,9 +1,10 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { AuthService } from '../../../../core/services/auth.service';
+import { StatusLabelPipe } from '../../../../shared/pipes/status-label.pipe';
 import {
   CourseAnnouncement,
   CourseInput,
@@ -22,10 +23,11 @@ type CourseDetailTab = 'overview' | 'materials' | 'assignments' | 'students' | '
 @Component({
   selector: 'app-instructor-courses',
   standalone: true,
-  imports: [DatePipe, FormsModule, RouterLink],
+  imports: [DatePipe, FormsModule, ReactiveFormsModule, RouterLink, StatusLabelPipe],
   templateUrl: './instructor-courses.component.html',
 })
 export class InstructorCoursesComponent implements OnInit {
+  private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -51,31 +53,37 @@ export class InstructorCoursesComponent implements OnInit {
   // Course Create / Edit Modal
   readonly modalOpen = signal(false);
   readonly editingCourseId = signal<string | null>(null);
-  readonly formTitle = signal('');
-  readonly formCode = signal('');
-  readonly formCategory = signal('Computer Science');
-  readonly formCredits = signal(3);
-  readonly formTerm = signal('Fall 2026');
-  readonly formCapacity = signal(60);
-  readonly formLevel = signal('Undergraduate');
-  readonly formDepartment = signal('Computer Science');
-  readonly formSchedule = signal('Mon, Wed • 10:00 AM – 11:30 AM');
-  readonly formLocation = signal('Hall 3B');
-  readonly formStatus = signal<CourseStatus>('draft');
-  readonly formDescription = signal('');
-  readonly formObjectivesText = signal('');
-  readonly formImageUrl = signal('/assets/student/dashboard-hci.png');
+  readonly courseForm = this.fb.nonNullable.group({
+    title: ['', [Validators.required, Validators.maxLength(150)]],
+    code: ['', [Validators.required, Validators.maxLength(32)]],
+    category: ['Computer Science', [Validators.maxLength(80)]],
+    credits: [3, [Validators.required, Validators.min(0), Validators.max(30)]],
+    term: ['Fall 2026', [Validators.maxLength(80)]],
+    capacity: [60, [Validators.required, Validators.min(1), Validators.max(2000)]],
+    level: ['Undergraduate', [Validators.maxLength(80)]],
+    department: ['Computer Science', [Validators.maxLength(120)]],
+    schedule: ['Mon, Wed • 10:00 AM – 11:30 AM', [Validators.maxLength(150)]],
+    location: ['Hall 3B', [Validators.maxLength(150)]],
+    status: ['draft' as CourseStatus, [Validators.required]],
+    description: ['', [Validators.maxLength(5000)]],
+    objectivesText: ['', [Validators.maxLength(3000)]],
+    imageUrl: ['/assets/student/dashboard-hci.png', [Validators.maxLength(500)]],
+  });
   readonly formModules = signal<CourseModuleItem[]>([]);
 
   // Announcement form inside Course Detail
-  readonly announcementTitle = signal('');
-  readonly announcementBody = signal('');
   readonly postingAnnouncement = signal(false);
+  readonly announcementForm = this.fb.nonNullable.group({
+    title: ['', [Validators.required, Validators.maxLength(150)]],
+    body: ['', [Validators.required, Validators.maxLength(5000)]],
+  });
 
   // Quick Module addition inside Course Detail
-  readonly newModuleTitle = signal('');
-  readonly newModuleWeeks = signal('Weeks 1–3');
-  readonly newModuleSummary = signal('');
+  readonly moduleForm = this.fb.nonNullable.group({
+    title: ['', [Validators.required, Validators.maxLength(150)]],
+    weeks: ['Weeks 1–3', [Validators.maxLength(80)]],
+    summary: ['', [Validators.maxLength(500)]],
+  });
 
   readonly filteredCourses = computed(() => {
     const term = this.search().trim().toLowerCase();
@@ -168,20 +176,22 @@ export class InstructorCoursesComponent implements OnInit {
 
   openCreateModal(): void {
     this.editingCourseId.set(null);
-    this.formTitle.set('');
-    this.formCode.set('');
-    this.formCategory.set('Computer Science');
-    this.formCredits.set(3);
-    this.formTerm.set('Fall 2026');
-    this.formCapacity.set(60);
-    this.formLevel.set('Undergraduate');
-    this.formDepartment.set('Computer Science');
-    this.formSchedule.set('Tues & Thurs • 10:00 AM – 11:30 AM');
-    this.formLocation.set('Hall 1');
-    this.formStatus.set('draft');
-    this.formDescription.set('');
-    this.formObjectivesText.set('');
-    this.formImageUrl.set('/assets/student/dashboard-hci.png');
+    this.courseForm.reset({
+      title: '',
+      code: '',
+      category: 'Computer Science',
+      credits: 3,
+      term: 'Fall 2026',
+      capacity: 60,
+      level: 'Undergraduate',
+      department: 'Computer Science',
+      schedule: 'Tues & Thurs • 10:00 AM – 11:30 AM',
+      location: 'Hall 1',
+      status: 'draft',
+      description: '',
+      objectivesText: '',
+      imageUrl: '/assets/student/dashboard-hci.png',
+    });
     this.formModules.set([
       { id: 'mod-1', title: 'Module 1: Foundations & Overview', weeks: 'Weeks 1–3', summary: 'Core principles and introductory concepts.', status: 'active' },
     ]);
@@ -192,20 +202,22 @@ export class InstructorCoursesComponent implements OnInit {
   openEditModal(course: InstructorCourse): void {
     if (course.status === 'archived') return;
     this.editingCourseId.set(course.id);
-    this.formTitle.set(course.title);
-    this.formCode.set(course.code);
-    this.formCategory.set(course.category);
-    this.formCredits.set(course.credits);
-    this.formTerm.set(course.term);
-    this.formCapacity.set(course.capacity);
-    this.formLevel.set(course.level);
-    this.formDepartment.set(course.department);
-    this.formSchedule.set(course.schedule);
-    this.formLocation.set(course.location);
-    this.formStatus.set(course.status);
-    this.formDescription.set(course.description);
-    this.formObjectivesText.set(course.learningObjectives.join('\n'));
-    this.formImageUrl.set(course.imageUrl);
+    this.courseForm.reset({
+      title: course.title,
+      code: course.code,
+      category: course.category,
+      credits: course.credits,
+      term: course.term,
+      capacity: course.capacity,
+      level: course.level,
+      department: course.department,
+      schedule: course.schedule,
+      location: course.location,
+      status: course.status,
+      description: course.description,
+      objectivesText: course.learningObjectives.join('\n'),
+      imageUrl: course.imageUrl,
+    });
     this.formModules.set(course.modules.map((m) => ({ ...m })));
     this.error.set(null);
     this.modalOpen.set(true);
@@ -238,31 +250,40 @@ export class InstructorCoursesComponent implements OnInit {
   async saveCourseForm(): Promise<void> {
     const uid = this.auth.currentUser?.uid;
     if (!uid) return;
+    if (
+      this.courseForm.invalid ||
+      !this.courseForm.controls.title.value.trim() ||
+      !this.courseForm.controls.code.value.trim()
+    ) {
+      this.courseForm.markAllAsTouched();
+      return;
+    }
 
     this.saving.set(true);
     this.error.set(null);
     this.notice.set(null);
+    const val = this.courseForm.getRawValue();
 
     const payload: CourseInput = {
-      title: this.formTitle(),
-      code: this.formCode(),
-      description: this.formDescription(),
-      status: this.formStatus(),
-      credits: Number(this.formCredits()),
-      category: this.formCategory(),
-      term: this.formTerm(),
-      schedule: this.formSchedule(),
-      location: this.formLocation(),
-      capacity: Number(this.formCapacity()),
-      level: this.formLevel(),
-      department: this.formDepartment(),
+      title: val.title,
+      code: val.code,
+      description: val.description,
+      status: val.status,
+      credits: Number(val.credits),
+      category: val.category,
+      term: val.term,
+      schedule: val.schedule,
+      location: val.location,
+      capacity: Number(val.capacity),
+      level: val.level,
+      department: val.department,
       prerequisites: [],
-      learningObjectives: this.formObjectivesText()
+      learningObjectives: val.objectivesText
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean),
       modules: this.formModules().filter((m) => m.title.trim().length > 0),
-      imageUrl: this.formImageUrl(),
+      imageUrl: val.imageUrl,
     };
 
     try {
@@ -314,24 +335,27 @@ export class InstructorCoursesComponent implements OnInit {
 
   async addQuickModule(): Promise<void> {
     const course = this.selectedCourse();
-    const title = this.newModuleTitle().trim();
-    if (!course || !title) return;
+    if (!course) return;
+    const title = this.moduleForm.controls.title.value.trim();
+    if (this.moduleForm.invalid || !title) {
+      this.moduleForm.markAllAsTouched();
+      return;
+    }
 
     const updatedModules: CourseModuleItem[] = [
       ...course.modules,
       {
         id: `mod-${Date.now()}`,
         title,
-        weeks: this.newModuleWeeks().trim() || 'Upcoming',
-        summary: this.newModuleSummary().trim(),
+        weeks: this.moduleForm.controls.weeks.value.trim() || 'Upcoming',
+        summary: this.moduleForm.controls.summary.value.trim(),
         status: 'upcoming',
       },
     ];
 
     try {
       await this.workspace.updateCourse(course.id, { modules: updatedModules });
-      this.newModuleTitle.set('');
-      this.newModuleSummary.set('');
+      this.moduleForm.reset({ title: '', weeks: 'Weeks 1–3', summary: '' });
       this.notice.set('Added syllabus module.');
       await this.openCourse(course.id);
     } catch (e) {
@@ -343,19 +367,27 @@ export class InstructorCoursesComponent implements OnInit {
     const course = this.selectedCourse();
     const uid = this.auth.currentUser?.uid;
     if (!course || !uid) return;
+    if (
+      this.announcementForm.invalid ||
+      !this.announcementForm.controls.title.value.trim() ||
+      !this.announcementForm.controls.body.value.trim()
+    ) {
+      this.announcementForm.markAllAsTouched();
+      return;
+    }
 
     this.postingAnnouncement.set(true);
     this.error.set(null);
+    const { title, body } = this.announcementForm.getRawValue();
     try {
       await this.workspace.createAnnouncement(
         uid,
         this.auth.currentUser?.displayName || 'Instructor',
         course.id,
-        this.announcementTitle(),
-        this.announcementBody()
+        title,
+        body
       );
-      this.announcementTitle.set('');
-      this.announcementBody.set('');
+      this.announcementForm.reset({ title: '', body: '' });
       this.notice.set('Announcement published to enrolled students.');
       this.announcements.set(await this.workspace.listAnnouncements(course.id));
     } catch (e) {

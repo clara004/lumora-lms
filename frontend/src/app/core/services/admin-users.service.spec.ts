@@ -7,6 +7,9 @@ const firestoreMocks = vi.hoisted(() => ({
   doc: vi.fn((...parts: unknown[]) => ({ path: parts.slice(1).join('/') })),
   serverTimestamp: vi.fn(() => 'server-time'),
   updateDoc: vi.fn().mockResolvedValue(undefined),
+  deleteDoc: vi.fn().mockResolvedValue(undefined),
+  getDoc: vi.fn(),
+  getDocs: vi.fn().mockResolvedValue({ docs: [] }),
   runTransaction: vi.fn(),
   transactionUpdate: vi.fn(),
   transactionSet: vi.fn(),
@@ -21,8 +24,11 @@ vi.mock('@angular/fire/firestore', () => {
     doc: firestoreMocks.doc,
     serverTimestamp: firestoreMocks.serverTimestamp,
     updateDoc: firestoreMocks.updateDoc,
+    deleteDoc: firestoreMocks.deleteDoc,
+    getDoc: firestoreMocks.getDoc,
+    getDocs: firestoreMocks.getDocs,
     runTransaction: firestoreMocks.runTransaction,
-    collection: vi.fn(), getDocs: vi.fn(), orderBy: vi.fn(), query: vi.fn(), where: vi.fn(),
+    collection: vi.fn(), orderBy: vi.fn(), query: vi.fn(), where: vi.fn(),
   };
 });
 
@@ -39,6 +45,7 @@ describe('AdminUsersService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     firestoreMocks.doc.mockImplementation((...parts: unknown[]) => ({ path: parts.slice(1).join('/') }));
+    firestoreMocks.getDocs.mockResolvedValue({ docs: [] });
     firestoreMocks.runTransaction.mockImplementation(async (_db: unknown, callback: (tx: any) => unknown) => callback({
       get: vi.fn(async (ref: {path:string}) => ref.path === 'users/student-1'
         ? { exists: () => true, data: () => ({ role:'student', status:'pending', studentNumber:null, institutionalId:'ABC' }) }
@@ -230,5 +237,57 @@ describe('AdminUsersService', () => {
         message: 'Only pending students can be approved.',
       })
     ).toBe('Only pending students can be approved.');
+  });
+
+  it('enforces course seat capacity when assigning a student', async () => {
+    firestoreMocks.getDocs.mockResolvedValueOnce({ docs: [{ id: 's1' }, { id: 's2' }] });
+    firestoreMocks.runTransaction.mockImplementationOnce(async (_db: unknown, callback: (tx: any) => unknown) => callback({
+      get: vi.fn(async (ref: { path: string }) => {
+        if (ref.path === 'users/student-1') {
+          return { exists: () => true, data: () => ({ uid: 'student-1', role: 'student', status: 'approved' }) };
+        }
+        if (ref.path === 'courses/course-1') {
+          return { exists: () => true, data: () => ({ status: 'published', capacity: 2 }) };
+        }
+        return { exists: () => false, data: () => ({}) };
+      }),
+      set: vi.fn(),
+      update: vi.fn(),
+    }));
+
+    await expect(service.assignStudentToCourse('student-1', 'course-1'))
+      .rejects.toThrow('seat capacity');
+  });
+
+  it('approves and rejects enrollment requests and deletes non-admin user profiles', async () => {
+    firestoreMocks.runTransaction.mockImplementationOnce(async (_db: unknown, callback: (tx: any) => unknown) => callback({
+      get: vi.fn(async (ref: { path: string }) => {
+        if (ref.path === 'users/student-1') {
+          return { exists: () => true, data: () => ({ uid: 'student-1', displayName: 'Jane', role: 'student', status: 'approved' }) };
+        }
+        if (ref.path === 'courses/course-1') {
+          return { exists: () => true, data: () => ({ status: 'published', capacity: 30 }) };
+        }
+        return { exists: () => false, data: () => ({}) };
+      }),
+      set: vi.fn(),
+      update: vi.fn(),
+    }));
+
+    await service.approveEnrollmentRequest('course-1', 'student-1');
+    expect(firestoreMocks.updateDoc).toHaveBeenCalledWith(
+      { path: 'courses/course-1/enrollmentRequests/student-1' },
+      expect.objectContaining({ status: 'approved', reviewedBy: 'admin-1' }),
+    );
+
+    await service.rejectEnrollmentRequest('course-1', 'student-1', 'Prerequisite missing');
+    expect(firestoreMocks.updateDoc).toHaveBeenCalledWith(
+      { path: 'courses/course-1/enrollmentRequests/student-1' },
+      expect.objectContaining({ status: 'rejected', rejectionReason: 'Prerequisite missing' }),
+    );
+
+    firestoreMocks.getDoc.mockResolvedValueOnce({ exists: () => true, data: () => ({ role: 'student' }) });
+    await service.deleteUser('student-1');
+    expect(firestoreMocks.deleteDoc).toHaveBeenCalledWith({ path: 'users/student-1' });
   });
 });

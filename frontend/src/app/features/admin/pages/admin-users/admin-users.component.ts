@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import {
   USER_ROLES,
@@ -14,18 +14,21 @@ import {
   AdminUsersService,
   AssignableCourse,
   CourseEnrollment,
+  CourseEnrollmentRequest,
 } from '../../../../core/services/admin-users.service';
 import { AuthService } from '../../../../core/services/auth.service';
 import { EmptyStateComponent } from '../../../../shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
 import { SurfaceCardComponent } from '../../../../shared/components/surface-card/surface-card.component';
+import { StatusLabelPipe } from '../../../../shared/pipes/status-label.pipe';
 
 export type PendingAdminActionType =
   | 'approve'
   | 'reject'
   | 'suspend'
   | 'restore'
-  | 'promote';
+  | 'promote'
+  | 'delete';
 
 export interface PendingAdminConfirmation {
   type: PendingAdminActionType;
@@ -43,14 +46,17 @@ export interface PendingAdminConfirmation {
   imports: [
     DatePipe,
     FormsModule,
+    ReactiveFormsModule,
     PageHeaderComponent,
     SurfaceCardComponent,
     EmptyStateComponent,
+    StatusLabelPipe,
   ],
   templateUrl: './admin-users.component.html',
   styleUrl: './admin-users.component.scss',
 })
 export class AdminUsersComponent implements OnInit {
+  private readonly fb = inject(FormBuilder);
   private readonly adminUsersService = inject(AdminUsersService);
   private readonly authService = inject(AuthService);
 
@@ -66,8 +72,11 @@ export class AdminUsersComponent implements OnInit {
   readonly pendingConfirmation = signal<PendingAdminConfirmation | null>(null);
   readonly institutionalIdReviewConfirmed = signal(false);
   readonly idReviewError = signal<string | null>(null);
-  readonly actionReason = signal<string>('');
   readonly reasonError = signal<string | null>(null);
+
+  readonly confirmationForm = this.fb.nonNullable.group({
+    reason: ['', [Validators.maxLength(500)]],
+  });
 
   readonly isLoading = signal<boolean>(false);
   readonly isMutating = signal<boolean>(false);
@@ -78,12 +87,24 @@ export class AdminUsersComponent implements OnInit {
   readonly assignableStudents = signal<UserProfile[]>([]);
   readonly assignableCourses = signal<AssignableCourse[]>([]);
   readonly courseEnrollments = signal<CourseEnrollment[]>([]);
-  readonly selectedAssignmentStudentId = signal('');
-  readonly selectedAssignmentCourseId = signal('');
+  readonly pendingEnrollmentRequests = signal<CourseEnrollmentRequest[]>([]);
+  readonly assignmentForm = this.fb.nonNullable.group({
+    studentId: ['', [Validators.required]],
+    courseId: ['', [Validators.required]],
+  });
   readonly assignmentLoading = signal(false);
   readonly assignmentSaving = signal(false);
   readonly assignmentError = signal<string | null>(null);
   readonly assignmentSuccess = signal<string | null>(null);
+
+  readonly selectedAssignmentCourse = computed(() => {
+    const id = this.assignmentForm.controls.courseId.value;
+    return this.assignableCourses().find((c) => c.id === id) ?? null;
+  });
+
+  readonly activeEnrollmentCount = computed(
+    () => this.courseEnrollments().filter((e) => e.status === 'active').length
+  );
 
   readonly currentAdminUid = computed(() => this.authService.currentUser?.uid ?? null);
 
@@ -128,11 +149,14 @@ export class AdminUsersComponent implements OnInit {
       ]);
       this.assignableStudents.set(students);
       this.assignableCourses.set(courses);
-      const selectedCourseId = this.selectedAssignmentCourseId() || courses[0]?.id || '';
-      this.selectedAssignmentCourseId.set(selectedCourseId);
-      if (selectedCourseId) {
-        await this.loadCourseEnrollments(selectedCourseId);
-      } else {
+      const selectedCourseId = this.assignmentForm.controls.courseId.value || courses[0]?.id || '';
+      this.assignmentForm.controls.courseId.setValue(selectedCourseId);
+      const [requests] = await Promise.all([
+        this.adminUsersService.listPendingEnrollmentRequests(courses),
+        selectedCourseId ? this.loadCourseEnrollments(selectedCourseId) : Promise.resolve(),
+      ]);
+      this.pendingEnrollmentRequests.set(requests);
+      if (!selectedCourseId) {
         this.courseEnrollments.set([]);
       }
     } catch (error) {
@@ -143,7 +167,7 @@ export class AdminUsersComponent implements OnInit {
   }
 
   async onAssignmentCourseChange(courseId: string): Promise<void> {
-    this.selectedAssignmentCourseId.set(courseId);
+    this.assignmentForm.controls.courseId.setValue(courseId);
     this.assignmentSuccess.set(null);
     if (!courseId) {
       this.courseEnrollments.set([]);
@@ -153,8 +177,11 @@ export class AdminUsersComponent implements OnInit {
   }
 
   async assignSelectedStudent(): Promise<void> {
-    const studentId = this.selectedAssignmentStudentId();
-    const courseId = this.selectedAssignmentCourseId();
+    if (this.assignmentForm.invalid) {
+      this.assignmentForm.markAllAsTouched();
+      return;
+    }
+    const { studentId, courseId } = this.assignmentForm.getRawValue();
     if (!studentId || !courseId || this.assignmentSaving()) return;
 
     this.assignmentSaving.set(true);
@@ -168,6 +195,40 @@ export class AdminUsersComponent implements OnInit {
         `Assigned ${student?.displayName || student?.email || studentId} to ${course?.title || courseId}.`,
       );
       await this.loadCourseEnrollments(courseId);
+    } catch (error) {
+      this.assignmentError.set(this.adminUsersService.mapError(error));
+    } finally {
+      this.assignmentSaving.set(false);
+    }
+  }
+
+  async approveEnrollmentRequest(req: CourseEnrollmentRequest): Promise<void> {
+    if (this.assignmentSaving()) return;
+    this.assignmentSaving.set(true);
+    this.assignmentError.set(null);
+    this.assignmentSuccess.set(null);
+    try {
+      await this.adminUsersService.approveEnrollmentRequest(req.courseId, req.studentId);
+      this.assignmentSuccess.set(`Approved enrollment request for ${req.studentName} in ${req.courseCode}.`);
+      await this.loadAssignmentOptions();
+    } catch (error) {
+      this.assignmentError.set(this.adminUsersService.mapError(error));
+    } finally {
+      this.assignmentSaving.set(false);
+    }
+  }
+
+  async rejectEnrollmentRequest(req: CourseEnrollmentRequest): Promise<void> {
+    if (this.assignmentSaving()) return;
+    this.assignmentSaving.set(true);
+    this.assignmentError.set(null);
+    this.assignmentSuccess.set(null);
+    try {
+      await this.adminUsersService.rejectEnrollmentRequest(req.courseId, req.studentId);
+      this.assignmentSuccess.set(`Rejected enrollment request for ${req.studentName} in ${req.courseCode}.`);
+      this.pendingEnrollmentRequests.update((list) =>
+        list.filter((item) => !(item.courseId === req.courseId && item.studentId === req.studentId))
+      );
     } catch (error) {
       this.assignmentError.set(this.adminUsersService.mapError(error));
     } finally {
@@ -283,10 +344,14 @@ export class AdminUsersComponent implements OnInit {
     );
   }
 
+  canDelete(user: UserProfile): boolean {
+    return user.role !== 'admin' && !this.isSelf(user);
+  }
+
   openConfirmation(type: PendingAdminActionType, user: UserProfile): void {
     this.actionError.set(null);
     this.successMessage.set(null);
-    this.actionReason.set('');
+    this.confirmationForm.reset({ reason: '' });
     this.reasonError.set(null);
     this.idReviewError.set(null);
     this.institutionalIdReviewConfirmed.set(false);
@@ -326,7 +391,7 @@ export class AdminUsersComponent implements OnInit {
           type,
           user,
           title: 'Suspend Account',
-          description: `Suspending ${user.displayName || user.email} immediately revokes access to protected Lumora portals and records a mandatory audit reason.`,
+          description: `Suspending ${user.displayName || user.email} immediately revokes access to protected Lumora portals and records a suspension reason.`,
           confirmLabel: 'Confirm Suspension',
           reasonRequired: true,
           isDestructive: true,
@@ -354,13 +419,24 @@ export class AdminUsersComponent implements OnInit {
           isDestructive: false,
         });
         break;
+      case 'delete':
+        this.pendingConfirmation.set({
+          type,
+          user,
+          title: 'Delete User Profile',
+          description: `Deleting ${user.displayName || user.email} permanently removes their Lumora profile and immediately revokes all portal access.`,
+          confirmLabel: 'Delete User Account',
+          reasonRequired: false,
+          isDestructive: true,
+        });
+        break;
     }
   }
 
   cancelConfirmation(): void {
     if (!this.isMutating()) {
       this.pendingConfirmation.set(null);
-      this.actionReason.set('');
+      this.confirmationForm.reset({ reason: '' });
       this.reasonError.set(null);
       this.idReviewError.set(null);
       this.institutionalIdReviewConfirmed.set(false);
@@ -384,7 +460,7 @@ export class AdminUsersComponent implements OnInit {
       return;
     }
 
-    const trimmedReason = this.actionReason().trim();
+    const trimmedReason = this.confirmationForm.controls.reason.value.trim();
     if (pending.reasonRequired && trimmedReason.length < 3) {
       this.reasonError.set('Please enter a suspension reason (at least 3 characters).');
       return;
@@ -445,10 +521,17 @@ export class AdminUsersComponent implements OnInit {
             `Promoted ${pending.user.displayName || pending.user.email} to Instructor.`
           );
           break;
+        case 'delete':
+          await this.adminUsersService.deleteUser(pending.user.uid);
+          this.successMessage.set(
+            `Deleted profile for ${pending.user.displayName || pending.user.email}.`
+          );
+          this.selectedUser.set(null);
+          break;
       }
 
       this.pendingConfirmation.set(null);
-      this.actionReason.set('');
+      this.confirmationForm.reset({ reason: '' });
       this.institutionalIdReviewConfirmed.set(false);
       await this.loadUsers();
     } catch (error) {

@@ -109,7 +109,7 @@
                       <small>{{ row.studentNumber || row.studentId }}</small>
                     </td>
                     <td>{{ row.submittedAt ? (row.submittedAt.toDate() | date: 'short') : '—' }}</td>
-                    <td><span class="inst-badge" [class]="'inst-badge--' + row.submissionStatus">{{ row.submissionStatus }}</span></td>
+                    <td><span class="inst-badge" [class]="'inst-badge--' + row.submissionStatus">{{ row.submissionStatus | statusLabel }}</span></td>
                     <td>{{ row.score !== null ? row.score + ' / ' + row.maxPoints : '— / ' + row.maxPoints }}</td>
                     <td>
                       <button type="button" class="btn btn-secondary btn-sm" (click)="selectStudent(row)">
@@ -131,13 +131,13 @@
               <h2>{{ row.displayName }}</h2>
               <p class="inst-subtitle">{{ row.email }} · {{ row.studentNumber || row.studentId }}</p>
             </div>
-            <span class="inst-badge" [class]="'inst-badge--' + row.gradeStatus">{{ row.gradeStatus }}</span>
+            <span class="inst-badge" [class]="'inst-badge--' + row.gradeStatus">{{ row.gradeStatus | statusLabel }}</span>
           </div>
 
           <div class="info-box">
             <div class="info-row">
               <span class="info-label">Submission status</span>
-              <span class="info-value">{{ row.submissionStatus }}</span>
+              <span class="info-value">{{ row.submissionStatus | statusLabel }}</span>
             </div>
             <div class="info-row">
               <span class="info-label">Submitted at</span>
@@ -159,13 +159,13 @@
               <div style="margin-top: 8px;">
                 <span class="info-label">Attached Files:</span>
                 @for (f of row.attachments; track f.fileId) {
-                  <button type="button" class="auth-link" (click)="downloadAttachment(f)">• {{ f.fileName }}</button>
+                  <button type="button" class="auth-link" (click)="downloadAttachment(f)">• {{ f.fileName }} ({{ f.sizeBytes | fileSize }})</button>
                 }
               </div>
             }
           </div>
 
-          <div class="auth-form">
+          <form class="auth-form" [formGroup]="gradeForm" (ngSubmit)="saveEvaluation(true)" novalidate>
             <div class="inst-form-grid">
               <div class="form-field">
                 <label class="form-label" for="grade-score">Score (Max {{ selectedAssignment()!.maxPoints }})</label>
@@ -175,9 +175,12 @@
                   min="0"
                   [max]="selectedAssignment()!.maxPoints"
                   class="form-input"
-                  [ngModel]="scoreInput()"
-                  (ngModelChange)="scoreInput.set($event)"
+                  formControlName="score"
+                  (input)="onScoreChange()"
                 />
+                @if (gradeForm.controls.score.touched && gradeForm.controls.score.invalid) {
+                  <small class="field-error">Score must be between 0 and {{ selectedAssignment()!.maxPoints }}.</small>
+                }
               </div>
               <div class="form-field">
                 <span class="form-label">Computed Standing</span>
@@ -194,8 +197,7 @@
                 rows="4"
                 class="form-input"
                 placeholder="Provide constructive feedback for the student..."
-                [ngModel]="feedbackInput()"
-                (ngModelChange)="feedbackInput.set($event)"
+                formControlName="feedback"
               ></textarea>
             </div>
 
@@ -212,11 +214,11 @@
               <button type="button" class="btn btn-secondary" (click)="saveEvaluation(false)" [disabled]="saving()">
                 Save Draft
               </button>
-              <button type="button" class="btn btn-primary" (click)="saveEvaluation(true)" [disabled]="saving()">
+              <button type="submit" class="btn btn-primary" [disabled]="saving()">
                 {{ saving() ? 'Publishing...' : 'Publish Grade' }}
               </button>
             </div>
-          </div>
+          </form>
         } @else {
           <p class="inst-subtitle">Select a student from the queue to review their submission and publish a grade.</p>
         }
