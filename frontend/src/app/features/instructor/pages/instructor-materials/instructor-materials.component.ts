@@ -126,6 +126,7 @@ export class InstructorMaterialsComponent implements OnInit {
 
   openCreateModal(): void {
     this.editingId.set(null);
+    this.error.set(null);
     this.materialForm.reset({
       title: '',
       materialType: 'lecture',
@@ -140,6 +141,7 @@ export class InstructorMaterialsComponent implements OnInit {
 
   openEditModal(item: InstructorMaterial): void {
     this.editingId.set(item.id);
+    this.error.set(null);
     this.materialForm.reset({
       title: item.title,
       materialType: item.materialType,
@@ -158,6 +160,7 @@ export class InstructorMaterialsComponent implements OnInit {
     if (!uid || !courseId) return;
     if (this.materialForm.invalid || !this.materialForm.controls.title.value.trim()) {
       this.materialForm.markAllAsTouched();
+      this.error.set('Please enter a valid material title and HTTPS URL (if provided) before saving.');
       return;
     }
 

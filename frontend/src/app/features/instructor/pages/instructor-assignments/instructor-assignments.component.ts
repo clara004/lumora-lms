@@ -158,6 +158,7 @@ export class InstructorAssignmentsComponent implements OnInit {
 
   openCreateAssignment(): void {
     this.editingAssignId.set(null);
+    this.error.set(null);
     this.assignmentForm.controls.maxPoints.enable();
     this.assignmentForm.reset({
       title: '',
@@ -174,6 +175,7 @@ export class InstructorAssignmentsComponent implements OnInit {
 
   openEditAssignment(item: InstructorAssignment): void {
     this.editingAssignId.set(item.id);
+    this.error.set(null);
     this.assignmentForm.controls.maxPoints.disable();
     this.assignmentForm.reset({
       title: item.title,
@@ -194,6 +196,7 @@ export class InstructorAssignmentsComponent implements OnInit {
     if (!uid || !courseId) return;
     if (this.assignmentForm.invalid || !this.assignmentForm.controls.title.value.trim()) {
       this.assignmentForm.markAllAsTouched();
+      this.error.set('Please complete all required assignment fields (*) before saving.');
       return;
     }
 
@@ -258,12 +261,13 @@ export class InstructorAssignmentsComponent implements OnInit {
 
   openCreateAssessment(): void {
     this.editingAssessId.set(null);
+    this.error.set(null);
     this.assessmentForm.controls.maxPoints.enable();
     this.assessmentForm.reset({
       title: '',
       assessmentType: 'quiz',
       durationMinutes: 30,
-      maxPoints: 20,
+      maxPoints: 10,
       dueDateIso: this.defaultFutureIso(7),
       status: 'published',
       description: '',
@@ -283,6 +287,7 @@ export class InstructorAssignmentsComponent implements OnInit {
 
   openEditAssessment(item: InstructorAssessment): void {
     this.editingAssessId.set(item.id);
+    this.error.set(null);
     this.assessmentForm.controls.maxPoints.disable();
     this.assessmentForm.reset({
       title: item.title,
@@ -320,12 +325,17 @@ export class InstructorAssignmentsComponent implements OnInit {
     this.qQuestions.update((list) => list.filter((_, i) => i !== index));
   }
 
+  questionPointsSum(): number {
+    return this.qQuestions().reduce((sum, q) => sum + (Number(q.points) || 0), 0);
+  }
+
   async saveAssessment(): Promise<void> {
     const uid = this.auth.currentUser?.uid;
     const courseId = this.selectedCourseId();
     if (!uid || !courseId) return;
     if (this.assessmentForm.invalid || !this.assessmentForm.controls.title.value.trim()) {
       this.assessmentForm.markAllAsTouched();
+      this.error.set('Please complete all required assessment fields (*) before saving.');
       return;
     }
 

@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import {
   Firestore, Timestamp, collection, doc, getDoc, getDocs,
-  orderBy, query, serverTimestamp, setDoc, updateDoc, where,
+  query, serverTimestamp, setDoc, updateDoc, where,
 } from '@angular/fire/firestore';
 
 export interface StudentCourse {
@@ -78,17 +78,17 @@ export class StudentLearningService {
   async listMaterials(uid: string, courseId: string): Promise<StudentMaterial[]> {
     const enrollment = await getDoc(doc(this.firestore, 'courses', courseId, 'enrollments', uid));
     if (!enrollment.exists() || enrollment.data()['status'] !== 'active') return [];
-    const snapshot = await getDocs(query(collection(this.firestore, 'courses', courseId, 'materials'), where('status', '==', 'published'), orderBy('createdAt', 'desc')));
+    const snapshot = await getDocs(query(collection(this.firestore, 'courses', courseId, 'materials'), where('status', '==', 'published')));
     return snapshot.docs.map((item) => {
       const data = item.data();
       return { id: item.id, courseId, title: this.str(data['title']), description: this.str(data['description']), resourceUrl: this.str(data['resourceUrl']), attachments: Array.isArray(data['attachments']) ? data['attachments'] : [], createdAt: data['createdAt'] instanceof Timestamp ? data['createdAt'] : null };
-    });
+    }).sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
   }
 
   async listAssignments(uid: string, courses?: StudentCourse[]): Promise<StudentAssignment[]> {
     const enrolled = courses ?? await this.listMyCourses(uid);
     const results = await Promise.all(enrolled.map(async (course) => {
-      const snaps = await getDocs(query(collection(this.firestore, 'courses', course.id, 'assignments'), where('status', 'in', ['published', 'closed']), orderBy('dueAt', 'asc')));
+      const snaps = await getDocs(query(collection(this.firestore, 'courses', course.id, 'assignments'), where('status', 'in', ['published', 'closed'])));
       return Promise.all(snaps.docs.map(async (item) => {
         const data = item.data();
         const [submission, grade] = await Promise.all([
@@ -98,7 +98,7 @@ export class StudentLearningService {
         return { id: item.id, courseId: course.id, courseTitle: course.title, title: this.str(data['title']), description: this.str(data['description']), dueAt: data['dueAt'] instanceof Timestamp ? data['dueAt'] : null, maxPoints: typeof data['maxPoints'] === 'number' ? data['maxPoints'] : 0, status: this.str(data['status']), submission: submission.exists() ? submission.data() : null, grade };
       }));
     }));
-    return results.flat();
+    return results.flat().sort((a, b) => (a.dueAt?.toMillis() ?? 0) - (b.dueAt?.toMillis() ?? 0));
   }
 
   async listAssessments(uid: string, courses?: StudentCourse[]): Promise<StudentAssignment[]> {
@@ -106,7 +106,7 @@ export class StudentLearningService {
     const results = await Promise.all(enrolled.map(async (course) => {
       const snaps = await getDocs(query(
         collection(this.firestore, 'courses', course.id, 'assessments'),
-        where('status', 'in', ['published', 'closed']), orderBy('dueAt', 'asc'),
+        where('status', 'in', ['published', 'closed']),
       ));
       return Promise.all(snaps.docs.map(async (item) => {
         const data = item.data();
@@ -128,7 +128,7 @@ export class StudentLearningService {
         } satisfies StudentAssignment;
       }));
     }));
-    return results.flat();
+    return results.flat().sort((a, b) => (a.dueAt?.toMillis() ?? 0) - (b.dueAt?.toMillis() ?? 0));
   }
 
   async getStudentProgress(uid: string, courses?: StudentCourse[]): Promise<StudentCourseProgress[]> {

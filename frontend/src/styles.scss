@@ -465,3 +465,144 @@ img {
   color: var(--color-warning);
   font-weight: 600;
 }
+
+body.student-dark {
+  --color-background: #0b1220;
+  --color-surface: #131c2e;
+  --color-control: #1b273d;
+  --color-border: #263550;
+  --color-text: #e2e8f0;
+  --color-text-secondary: #94a3b8;
+  --color-navy: #e2e8f0;
+  --color-primary: #7ab3f5;
+  --color-primary-hover: #5c9be6;
+  --color-ink: #e2e8f0;
+  --color-pale-blue: #1e3250;
+  background: var(--color-background);
+  color: var(--color-text);
+
+  .topbar,
+  .sidebar {
+    background: var(--color-surface);
+    border-color: var(--color-border);
+  }
+
+  .student-global-search,
+  .sidebar__student-card,
+  .student-profile-menu > button {
+    background: var(--color-control);
+    border-color: var(--color-border);
+    color: var(--color-text);
+  }
+
+  .student-global-search input,
+  .student-profile-menu summary b {
+    color: var(--color-text);
+  }
+
+  .student-topbar-icon,
+  .student-profile-menu summary small,
+  .student-global-search kbd {
+    color: var(--color-text-secondary);
+  }
+
+  .student-page {
+    color: var(--color-text);
+  }
+
+  .student-page h1,
+  .student-page h2,
+  .student-page h3,
+  .student-page .metric-card strong,
+  .student-page .grade-metrics strong,
+  .student-page .performance-card strong,
+  .student-page .performance-card b,
+  .student-page .course-grade-heading h2,
+  .student-page .course-grade-heading > strong,
+  .student-page td:first-child,
+  .student-page .record-grid b,
+  .student-page .profile-metrics b,
+  .student-page .score-row strong,
+  .student-page .progress-caption b,
+  .student-page .assessment-question legend,
+  .student-page .assessment-question label {
+    color: var(--color-text);
+  }
+
+  .student-page .term-card,
+  .student-page .metric-card,
+  .student-page .course-card,
+  .student-page .activity-card,
+  .student-page .student-empty,
+  .student-page .assignment-row,
+  .student-page .assignment-toolbar,
+  .student-page .assignment-item,
+  .student-page .assignment-detail,
+  .student-page .grade-metrics article,
+  .student-page .grades-panel,
+  .student-page .performance-card,
+  .student-page .identity-card,
+  .student-page .profile-card,
+  .student-page .course-detail,
+  .student-page .catalog-card,
+  .student-page .course-tools {
+    background: var(--color-surface);
+    border-color: var(--color-border);
+    color: var(--color-text);
+  }
+
+  .student-page .assignment-filters input,
+  .student-page .assignment-filters select,
+  .student-page .score-row span,
+  .student-page .upload-box,
+  .student-page .notes-label textarea,
+  .student-page .assessment-question,
+  .student-page .assessment-question textarea,
+  .student-page .file-name,
+  .student-page .profile-form input,
+  .student-page .record-grid,
+  .student-page .profile-metrics span,
+  .student-page .course-grade-heading > strong,
+  .student-page .performance-card small,
+  .student-page .course-code,
+  .student-page .course-search,
+  .student-page .sort-control select,
+  .student-page .view-toggle,
+  .student-page .category-list button {
+    background: var(--color-control);
+    border-color: var(--color-border);
+    color: var(--color-text);
+  }
+
+  .student-page .student-button.secondary,
+  .student-page .pagination button {
+    background: var(--color-control);
+    border-color: var(--color-border);
+    color: var(--color-text);
+  }
+
+  .student-page .student-button.primary,
+  .student-page .category-list button.active,
+  .student-page .filter-tabs button.active,
+  .student-page .pagination button.active {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
+  }
+
+  .student-page .eyebrow,
+  .student-page .muted,
+  .student-page .detail-course,
+  .student-page .assignment-detail > p,
+  .student-page .catalog-card__description,
+  .student-page .catalog-card__instructor,
+  .student-page .filter-tabs button,
+  .student-page th,
+  .student-page .profile-form label,
+  .student-page .readonly-note,
+  .student-page .safe-fields-note,
+  .student-page .security-card p,
+  .student-page .preference-row small {
+    color: var(--color-text-secondary);
+  }
+}

@@ -1537,11 +1537,16 @@ service cloud.firestore {
       }
 
       match /assessments/{assessmentId} {
-        allow get, list: if isApprovedAdmin()
+        allow get: if isApprovedAdmin()
           || isAssignedInstructor(courseId)
           || (hasActiveEnrollment(courseId)
             && resource.data.status in ['published', 'closed']
             && validAssessmentQuestions(resource.data.questions));
+
+        allow list: if isApprovedAdmin()
+          || isAssignedInstructor(courseId)
+          || (hasActiveEnrollment(courseId)
+            && resource.data.status in ['published', 'closed']);
 
         allow create: if canManageCourse(courseId)
           && validAssessmentPayload(request.resource.data, courseId, assessmentId)

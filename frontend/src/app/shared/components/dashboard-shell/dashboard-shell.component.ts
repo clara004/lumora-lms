@@ -112,6 +112,7 @@ export class DashboardShellComponent implements OnInit {
 
     try {
       await this.authService.signOut();
+      document.body.classList.remove('student-dark');
       await this.router.navigate(['/login']);
     } catch (error) {
       this.signOutError.set(this.authService.mapAuthError(error));

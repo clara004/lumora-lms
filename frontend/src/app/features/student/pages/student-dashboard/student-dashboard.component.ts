@@ -50,7 +50,11 @@ export class StudentDashboardComponent implements OnInit {
       ]);
       this.courses.set(courses); this.assignments.set([...assignments, ...assessments]);
       this.grades.set(grades); this.courseProgress.set(progress);
-    } catch { this.error.set('Your dashboard could not be loaded. Check your connection and try again.'); }
+    } catch (error) {
+      console.error('Student dashboard load failed:', error);
+      const detail = error instanceof Error && error.message ? ` (${error.message})` : '';
+      this.error.set(`Your dashboard could not be loaded. Check your connection and try again.${detail}`);
+    }
     finally { this.loading.set(false); }
   }
 }

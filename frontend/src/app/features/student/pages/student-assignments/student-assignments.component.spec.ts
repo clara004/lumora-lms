@@ -69,4 +69,23 @@ describe('StudentAssignmentsComponent', () => {
     );
     expect(storage.uploadSubmissionFile).not.toHaveBeenCalled();
   });
+
+  it('locks assessment inputs and action buttons once submitted', async () => {
+    const submittedAssessment = {
+      ...assessment,
+      submission: { status: 'submitted', answers: { q1: 'A' } },
+    };
+    learning.listAssessments.mockResolvedValue([submittedAssessment]);
+    await fixture.componentInstance.ngOnInit();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.isLocked(submittedAssessment)).toBe(true);
+    const radios = Array.from(fixture.nativeElement.querySelectorAll('input[type="radio"]')) as HTMLInputElement[];
+    expect(radios.every((radio) => radio.disabled)).toBe(true);
+    const buttons = Array.from(fixture.nativeElement.querySelectorAll('.detail-actions button')) as HTMLButtonElement[];
+    expect(buttons.every((button) => button.disabled)).toBe(true);
+
+    fixture.componentInstance.setAnswer('q1', 'B');
+    expect(fixture.componentInstance.answers()['q1']).toBe('A');
+  });
 });

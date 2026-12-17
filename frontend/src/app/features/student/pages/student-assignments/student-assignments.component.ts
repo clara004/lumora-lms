@@ -46,15 +46,21 @@ export class StudentAssignmentsComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     const uid=this.auth.currentUser?.uid; if(!uid){this.error.set('Your session has expired. Please sign in again.');this.loading.set(false);return;}
     try { const courses=await this.learning.listMyCourses(uid);this.courses.set(courses);const [assignments,assessments]=await Promise.all([this.learning.listAssignments(uid,courses),this.learning.listAssessments(uid,courses)]);const all=[...assignments,...assessments].sort((a,b)=>(a.dueAt?.toMillis()??0)-(b.dueAt?.toMillis()??0));this.assignments.set(all);this.selected.set(all[0]??null);this.select(this.selected()); }
-    catch { this.error.set('Assignments could not be loaded. Please try again.'); }
+    catch (error) {
+      console.error('Student assignments load failed:', error);
+      const detail = error instanceof Error && error.message ? ` (${error.message})` : '';
+      this.error.set(`Assignments could not be loaded. Please try again.${detail}`);
+    }
     finally { this.loading.set(false); }
   }
-  select(assignment: StudentAssignment|null): void { this.selected.set(assignment);this.notes.set(typeof assignment?.submission?.['notes']==='string'?String(assignment.submission['notes']):'');this.selectedFile.set(null);this.notice.set(null);let answers:Record<string,string>={};const stored=assignment?.submission?.['answers'];if(assignment?.isAssessment&&stored&&typeof stored==='object'&&!Array.isArray(stored)){answers=Object.fromEntries(Object.entries(stored).filter((entry):entry is [string,string]=>typeof entry[1]==='string'));}else if(assignment?.isAssessment&&typeof stored==='string'){try{const parsed=JSON.parse(stored);if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))answers=Object.fromEntries(Object.entries(parsed).filter((entry):entry is [string,string]=>typeof entry[1]==='string'));}catch{answers={};}}this.answers.set(answers); }
-  setAnswer(questionId:string,value:string):void {this.answers.update((current)=>({...current,[questionId]:value}));}
+  select(assignment: StudentAssignment|null): void { this.selected.set(assignment);this.notes.set(typeof assignment?.submission?.['notes']==='string'?String(assignment.submission['notes']):'');this.selectedFile.set(null);this.error.set(null);this.notice.set(null);let answers:Record<string,string>={};const stored=assignment?.submission?.['answers'];if(assignment?.isAssessment&&stored&&typeof stored==='object'&&!Array.isArray(stored)){answers=Object.fromEntries(Object.entries(stored).filter((entry):entry is [string,string]=>typeof entry[1]==='string'));}else if(assignment?.isAssessment&&typeof stored==='string'){try{const parsed=JSON.parse(stored);if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))answers=Object.fromEntries(Object.entries(parsed).filter((entry):entry is [string,string]=>typeof entry[1]==='string'));}catch{answers={};}}this.answers.set(answers); }
+  setAnswer(questionId:string,value:string):void { const current=this.selected(); if(current&&this.isLocked(current)) return; this.answers.update((prev)=>({...prev,[questionId]:value})); }
   isFuture(a:StudentAssignment):boolean{return !!a.dueAt&&a.dueAt.toDate().getTime()>Date.now();}
   isPast(a:StudentAssignment):boolean{return !!a.dueAt&&a.dueAt.toDate().getTime()<=Date.now();}
-  status(a:StudentAssignment):string { if(a.grade)return 'Graded';if(a.submission?.['submittedAt'])return 'Submitted';if(this.isPast(a))return 'Overdue';return 'Upcoming'; }
+  status(a:StudentAssignment):string { if(a.grade)return 'Graded';if(a.submission?.['submittedAt']||a.submission?.['status']==='submitted')return 'Submitted';if(this.isPast(a))return 'Overdue';return 'Upcoming'; }
+  isLocked(a:StudentAssignment):boolean { return this.status(a)==='Overdue'||a.submission?.['status']==='submitted'||a.submission?.['status']==='graded'; }
   onFile(event:Event):void {const file=(event.target as HTMLInputElement).files?.[0]??null;this.selectedFile.set(file);}
+  clearSelectedFile():void { this.selectedFile.set(null); }
   async downloadAttachment(file: { storagePath: string; fileName: string }): Promise<void> { try { await this.storage.downloadFile(file.storagePath, file.fileName); } catch (error) { this.error.set(error instanceof Error ? error.message : 'Attachment download failed.'); } }
   attachments(assignment: StudentAssignment): SubmissionFile[] { const files=assignment.submission?.['attachments'];return Array.isArray(files)?files.filter((file):file is SubmissionFile=>!!file&&typeof file==='object'&&typeof (file as SubmissionFile).storagePath==='string'&&typeof (file as SubmissionFile).fileName==='string'):[]; }
   async saveDraft():Promise<void>{await this.save(false);}

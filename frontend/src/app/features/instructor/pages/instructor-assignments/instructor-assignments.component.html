@@ -217,6 +217,10 @@
             </div>
           </div>
 
+          @if (error(); as err) {
+            <div class="alert alert-error" role="alert" style="margin-top: 12px;">{{ err }}</div>
+          }
+
           <div class="inst-actions" style="justify-content: flex-end; margin-top: 12px;">
             <button type="button" class="btn btn-secondary btn-sm" (click)="assignModalOpen.set(false)" [disabled]="saving()">Cancel</button>
             <button type="submit" class="btn btn-primary btn-sm" [disabled]="saving()">
@@ -284,7 +288,7 @@
 
           <div style="margin-top: 12px;">
             <div class="inst-card__head">
-              <h3>Questions ({{ qQuestions().length }})</h3>
+              <h3>Questions ({{ qQuestions().length }} · {{ questionPointsSum() }} / {{ assessmentForm.controls.maxPoints.value }} pts)</h3>
               <button type="button" class="btn btn-secondary btn-sm" (click)="addQuestion()">+ Add Question</button>
             </div>
             <div class="inst-list">
@@ -304,6 +308,10 @@
               }
             </div>
           </div>
+
+          @if (error(); as err) {
+            <div class="alert alert-error" role="alert" style="margin-top: 12px;">{{ err }}</div>
+          }
 
           <div class="inst-actions" style="justify-content: flex-end; margin-top: 12px;">
             <button type="button" class="btn btn-secondary btn-sm" (click)="assessModalOpen.set(false)" [disabled]="saving()">Cancel</button>
